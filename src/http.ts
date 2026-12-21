@@ -125,7 +125,16 @@ export class Router {
       }
       const out = await def.handler({ c, user: user as SessionUser, params, query, body, ip: clientIp(c, this.trustProxy) });
       if (out instanceof Response) return out;
-      return c.json(out ?? { ok: true }, (def.status ?? 200) as 200);
+      const result = out ?? { ok: true };
+      // Contract check: outside production every declared response schema is enforced, so the OpenAPI
+      // document (and the web client's generated types) cannot drift from what handlers really return.
+      if (def.response && process.env.NODE_ENV !== "production") {
+        const checked = def.response.safeParse(result);
+        if (!checked.success) {
+          throw new HttpError(500, "response_contract_violation", `${def.method.toUpperCase()} ${full}: ${checked.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+        }
+      }
+      return c.json(result, (def.status ?? 200) as 200);
     });
   }
 
@@ -134,17 +143,50 @@ export class Router {
   }
 }
 
-function schemaOf(s: ZodType | undefined, io: "input" | "output" = "input") {
+/**
+ * JSON Schema for a zod type. zod emits recursive/shared definitions under a local `$defs`; an OpenAPI
+ * document needs them under components, so they are hoisted (and their refs rewritten) into `components`.
+ */
+function schemaOf(s: ZodType | undefined, io: "input" | "output" = "input", components?: Record<string, unknown>, name = "schema") {
   if (!s) return undefined;
+  let json: any;
   try {
-    return z.toJSONSchema(s, { unrepresentable: "any", io });
+    json = z.toJSONSchema(s, { unrepresentable: "any", io });
   } catch {
     return {};
   }
+  if (!components) return json;
+  const defs: Record<string, unknown> = json.$defs ?? {};
+  delete json.$defs;
+  // Named schemas (.meta({ id })) are shared components under their bare id; anonymous ones are per-operation.
+  const defName = (k: string) => (k.startsWith("__schema") ? `${name}_${k}` : k);
+  const rewrite = (node: any): any => {
+    if (Array.isArray(node)) return node.map(rewrite);
+    if (node && typeof node === "object") {
+      const out: any = {};
+      for (const [k, v] of Object.entries(node)) {
+        if (k === "$ref" && typeof v === "string") {
+          if (v === "#") out[k] = `#/components/schemas/${name}`;
+          else if (v.startsWith("#/$defs/")) out[k] = `#/components/schemas/${defName(v.slice(8))}`;
+          else out[k] = v;
+        } else out[k] = rewrite(v);
+      }
+      return out;
+    }
+    return node;
+  };
+  for (const [k, v] of Object.entries(defs)) components[defName(k)] = rewrite(v);
+  const root = rewrite(json);
+  if (JSON.stringify(root).includes(`#/components/schemas/${name}"`)) {
+    components[name] = root;
+    return { $ref: `#/components/schemas/${name}` };
+  }
+  return root;
 }
 
 export function buildOpenApi(app: App) {
   const paths: Record<string, any> = {};
+  const components: Record<string, unknown> = {};
   for (const d of apiDocs.get(app) ?? []) {
     const oaPath = d.path.replace(/:([A-Za-z0-9_]+)/g, "{$1}");
     const parameters: any[] = [];
@@ -155,8 +197,9 @@ export function buildOpenApi(app: App) {
     for (const [name, schema] of Object.entries(q?.properties ?? {})) {
       parameters.push({ name, in: "query", required: (q.required ?? []).includes(name), schema });
     }
-    const body = schemaOf(d.body);
-    const resp = schemaOf(d.response, "output");
+    const opName = `${d.method}_${oaPath.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "")}`;
+    const body = schemaOf(d.body, "input", components, `${opName}_body`);
+    const resp = schemaOf(d.response, "output", components, `${opName}_response`);
     (paths[oaPath] ??= {})[d.method] = {
       tags: [d.tag],
       summary: d.summary,
@@ -174,7 +217,7 @@ export function buildOpenApi(app: App) {
     openapi: "3.1.0",
     info: { title: "Bonne Santé Back Office API", version: "0.1.0" },
     servers: [{ url: "/" }],
-    components: { securitySchemes: { cookie: { type: "apiKey", in: "cookie", name: "bo_session" }, bearer: { type: "http", scheme: "bearer" } } },
+    components: { schemas: components, securitySchemes: { cookie: { type: "apiKey", in: "cookie", name: "bo_session" }, bearer: { type: "http", scheme: "bearer" } } },
     security: [{ cookie: [] }, { bearer: [] }],
     paths,
   };

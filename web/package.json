@@ -1,0 +1,26 @@
+{
+  "name": "bonne-sante-backoffice-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "api-types": "npm --prefix .. run api-types"
+  },
+  "engines": {
+    "node": ">=26.15.1 <27"
+  },
+  "dependencies": {
+    "@solidjs/router": "^2.0.1",
+    "@solidjs/web": "^2.0.6",
+    "openapi-fetch": "^0.17.0",
+    "solid-js": "^2.0.6"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

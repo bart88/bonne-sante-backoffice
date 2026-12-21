@@ -1,0 +1,10 @@
+{
+  "name": "api-types-generator",
+  "private": true,
+  "type": "module",
+  "description": "Isolated so the codegen can use the TypeScript 5 compiler API (openapi-typescript does not support TypeScript 7 yet). Never shipped.",
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3"
+  }
+}

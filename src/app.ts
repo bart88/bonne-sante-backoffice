@@ -20,7 +20,8 @@ import type { App, AppContext, AppEnv, Module } from "./types.ts";
 import { ZodError } from "zod";
 import { randomUUID } from "node:crypto";
 
-const PUBLIC_DIR = resolve(fileURLToPath(new URL("../public", import.meta.url)));
+// The built web client (npm run web:build). Override with WEB_DIR.
+const PUBLIC_DIR = resolve(process.env.WEB_DIR ?? fileURLToPath(new URL("../web/dist", import.meta.url)));
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -136,7 +137,7 @@ export function buildApp(opts: BuildOptions = {}): BuiltApp {
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
   app.all("/hooks/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
 
-  // Static web client (no build step).
+  // Static web client: the Vite build output. Hashed files under /assets are immutable.
   app.get("*", async (c) => {
     const urlPath = decodeURIComponent(new URL(c.req.url).pathname);
     const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
@@ -149,7 +150,7 @@ export function buildApp(opts: BuildOptions = {}): BuiltApp {
       return new Response(body, {
         headers: {
           "Content-Type": MIME[extname(full)] ?? "application/octet-stream",
-          "Cache-Control": extname(full) === ".html" || config.env !== "production" ? "no-cache" : "public, max-age=300",
+          "Cache-Control": urlPath.startsWith("/assets/") && config.env === "production" ? "public, max-age=31536000, immutable" : "no-cache",
         },
       });
     } catch {

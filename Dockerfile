@@ -5,6 +5,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
+FROM node:${NODE_VERSION}-alpine AS web
+WORKDIR /app/web
+COPY web/package.json web/package-lock.json web/.npmrc ./
+RUN npm ci
+COPY web ./
+RUN npm run build
+
 FROM node:${NODE_VERSION}-alpine
 ENV NODE_ENV=production DATA_DIR=/data HOST=0.0.0.0 PORT=8787
 WORKDIR /app
@@ -12,7 +19,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
 COPY scripts ./scripts
-COPY public ./public
+COPY --from=web /app/web/dist ./web/dist
 RUN mkdir -p /data && chown -R node:node /data /app
 USER node
 VOLUME ["/data"]

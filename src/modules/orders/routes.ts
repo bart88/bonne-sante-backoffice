@@ -6,6 +6,8 @@ import { CATALOG } from "../../catalog.ts";
 import { badRequest, conflict, forbidden, notFound, pageParams } from "../../http.ts";
 import type { Router } from "../../http.ts";
 import { can } from "../../roles.ts";
+import { okResponse } from "../common-schemas.ts";
+import * as S from "./schemas.ts";
 import { deliveryFeeFor } from "./delivery.ts";
 import {
   createManualOrder, emitUpsertEvents, finalizeOrder, getCustomerContact, getOrderForRender, getOrderRow,
@@ -75,12 +77,12 @@ function customerIdsForQuery(ctx: AppContext, q: string): string[] {
 
 export function registerOrderRoutes(ctx: AppContext, r: Router) {
   r.add({
-    method: "get", path: "/catalog", perm: "session", summary: "Product catalogue",
+    method: "get", path: "/catalog", perm: "session", summary: "Product catalogue", response: S.catalogResponse,
     handler: () => ({ products: CATALOG }),
   });
 
   r.add({
-    method: "get", path: "/orders", perm: "orders:read", summary: "List orders",
+    method: "get", path: "/orders", perm: "orders:read", summary: "List orders", response: S.ordersResponse,
     query: z.object({
       status: z.string().optional(), payment: z.string().optional(), fulfilment: z.string().optional(),
       q: z.string().trim().max(200).optional(), limit: z.string().optional(), offset: z.string().optional(),
@@ -122,7 +124,7 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
   });
 
   r.add({
-    method: "post", path: "/orders/sync", perm: "orders:write", summary: "Pull recent orders from the payment provider",
+    method: "post", path: "/orders/sync", perm: "orders:write", summary: "Pull recent orders from the payment provider", response: S.syncResponse,
     handler: async ({ user }) => {
       const list = await ctx.providers.payments.listRecentOrders();
       let created = 0, updated = 0;
@@ -137,7 +139,7 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
   });
 
   r.add({
-    method: "get", path: "/orders/:id", perm: "orders:read", summary: "Order detail", params: id,
+    method: "get", path: "/orders/:id", perm: "orders:read", summary: "Order detail", params: id, response: S.orderDetailResponse,
     handler: ({ user, params }) => {
       const o = getOrderForRender(ctx, params.id);
       if (!o) throw notFound("Order not found");
@@ -148,7 +150,7 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
 
   r.add({
     method: "post", path: "/orders", perm: "orders:write", summary: "Create a manual order (draft invoice)",
-    body: manualOrderBody, status: 201,
+    body: manualOrderBody, status: 201, response: S.createOrderResponse,
     handler: async ({ user, body }) => {
       const res = await createManualOrder(ctx, body, user.id);
       return { orderId: res.orderId, number: res.number, label: orderLabel(res.number), deliveryFee: deliveryFeeFor(body.fulfilment === "delivery" ? body.address : null) };
@@ -156,12 +158,12 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
   });
 
   r.add({
-    method: "post", path: "/orders/:id/finalize", perm: "orders:write", summary: "Finalise a draft invoice", params: id,
+    method: "post", path: "/orders/:id/finalize", perm: "orders:write", summary: "Finalise a draft invoice", params: id, response: S.finalizeResponse,
     handler: async ({ user, params }) => finalizeOrder(ctx, params.id, user.id),
   });
 
   r.add({
-    method: "post", path: "/orders/:id/mark-paid", perm: "orders:pay", summary: "Mark an unpaid invoice paid out-of-band", params: id,
+    method: "post", path: "/orders/:id/mark-paid", perm: "orders:pay", summary: "Mark an unpaid invoice paid out-of-band", params: id, response: okResponse,
     handler: async ({ user, params }) => {
       await markOrderPaid(ctx, params.id, user.id);
       return { ok: true };
@@ -169,7 +171,7 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
   });
 
   r.add({
-    method: "patch", path: "/orders/:id", perm: "orders:write", summary: "Change fulfilment, address or notes", params: id,
+    method: "patch", path: "/orders/:id", perm: "orders:write", summary: "Change fulfilment, address or notes", params: id, response: okResponse,
     body: z.object({
       fulfilment: z.enum(["pickup", "delivery"]).optional(),
       address: z.string().max(500).nullable().optional(),
@@ -198,7 +200,7 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
   });
 
   r.add({
-    method: "post", path: "/orders/:id/status", perm: "orders:read", summary: "Move an order through its lifecycle", params: id,
+    method: "post", path: "/orders/:id/status", perm: "orders:read", summary: "Move an order through its lifecycle", params: id, response: S.statusChangeResponse,
     body: z.object({ status: z.enum(["packing", "ready", "completed", "cancelled"]) }),
     handler: async ({ user, params, body }) => {
       const need = body.status === "completed" ? "orders:complete" : body.status === "cancelled" ? "orders:write" : null;
@@ -210,7 +212,7 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
   });
 
   r.add({
-    method: "get", path: "/customers", perm: "orders:read", summary: "Search customers",
+    method: "get", path: "/customers", perm: "orders:read", summary: "Search customers", response: S.customersResponse,
     query: z.object({ q: z.string().trim().max(200).optional(), limit: z.string().optional(), offset: z.string().optional() }),
     handler: ({ user, query }) => {
       const { limit, offset } = pageParams(query);
@@ -224,7 +226,7 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
   });
 
   r.add({
-    method: "get", path: "/customers/:id", perm: "orders:read", summary: "Customer with order history", params: id,
+    method: "get", path: "/customers/:id", perm: "orders:read", summary: "Customer with order history", params: id, response: S.customerDetailResponse,
     handler: ({ user, params }) => {
       const c = getCustomerContact(ctx, params.id);
       if (!c) throw notFound("Customer not found");
@@ -238,7 +240,7 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
 
   if (ctx.config.env !== "production") {
     r.add({
-      method: "post", path: "/dev/orders/simulate-checkout", perm: "orders:write", summary: "DEV: deliver a signed Stripe checkout webhook",
+      method: "post", path: "/dev/orders/simulate-checkout", perm: "orders:write", summary: "DEV: deliver a signed Stripe checkout webhook", response: S.simulateCheckoutResponse,
       body: z.object({
         name: z.string().optional(), email: z.string().optional(), phone: z.string().optional(),
         fulfilment: z.enum(["pickup", "delivery"]).optional(), address: z.string().optional(),

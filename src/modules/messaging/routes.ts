@@ -10,6 +10,7 @@ import type { ManualOrderInput } from "../orders/service.ts";
 import { handleInbound } from "./inbound.ts";
 import type { ConvRow } from "./inbound.ts";
 import { windowStatus } from "./window.ts";
+import * as S from "./schemas.ts";
 
 const idParams = z.object({ id: z.string().min(1).max(64) });
 
@@ -79,7 +80,7 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
       const snippet = last?.body_enc ? ctx.crypto.decrypt(last.body_enc, `messages.body.${last.id}`).slice(0, 80) : null;
       return { ...summary(ctx, c), lastMessage: last ? { direction: last.direction, snippet } : null };
     }) };
-  });
+  }, { response: S.conversationsResponse });
 
   r.get("/conversations/:id", "messaging:use", "Open a conversation (marks it read)", ({ params, user }) => {
     const c = getConv(ctx, params.id);
@@ -95,11 +96,11 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
         buttons: m.buttons_enc ? JSON.parse(ctx.crypto.decrypt(m.buttons_enc, `messages.buttons.${m.id}`)) : [],
       })),
     };
-  }, { params: idParams });
+  }, { params: idParams, response: S.conversationDetailResponse });
 
   r.add({
     method: "post", path: "/conversations/:id/messages", perm: "messaging:use", summary: "Send a message (inside the messaging window)",
-    params: idParams, body: sendBody, status: 201,
+    params: idParams, body: sendBody, status: 201, response: S.sendMessageResponse,
     handler: async ({ params, body, user, c }) => {
       const conv = getConv(ctx, params.id);
       const w = windowStatus(conv.last_inbound_at, !!conv.from_ad);
@@ -112,7 +113,7 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
   const linkBody = z.object({ customerId: z.string().min(1).max(64) });
   r.add({
     method: "post", path: "/conversations/:id/link-customer", perm: "messaging:use", summary: "Link a conversation to a customer",
-    params: idParams, body: linkBody,
+    params: idParams, body: linkBody, response: S.conversation,
     handler: ({ params, body, user }) => {
       const conv = getConv(ctx, params.id);
       if (!ctx.db.get("SELECT 1 AS x FROM customers WHERE id = ?", body.customerId)) throw notFound("Customer not found");
@@ -122,7 +123,7 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
     },
   });
   r.add({
-    method: "delete", path: "/conversations/:id/link-customer", perm: "messaging:use", summary: "Unlink the customer", params: idParams,
+    method: "delete", path: "/conversations/:id/link-customer", perm: "messaging:use", summary: "Unlink the customer", params: idParams, response: S.conversation,
     handler: ({ params, user }) => {
       const conv = getConv(ctx, params.id);
       ctx.db.run("UPDATE conversations SET customer_id = NULL WHERE id = ?", conv.id);
@@ -149,11 +150,11 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
     }
     ctx.audit.record({ userId: user.id, action: "customer.search", entity: "conversation", entityId: conv.id, detail: { count: out.length } });
     return { customers: out };
-  }, { params: idParams });
+  }, { params: idParams, response: S.suggestCustomersResponse });
 
   r.add({
     method: "post", path: "/conversations/:id/create-order", perm: "messaging:use", summary: "Create a manual order for this conversation's customer",
-    params: idParams, body: manualOrderBody, status: 201,
+    params: idParams, body: manualOrderBody, status: 201, response: S.createOrderResponse,
     handler: async ({ params, body, user }) => {
       if (!can(user.role, "orders:write")) throw forbidden();
       const conv = getConv(ctx, params.id);
@@ -167,7 +168,7 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
 
   r.add({
     method: "post", path: "/conversations/:id/send-invoice", perm: "messaging:use", summary: "Finalise the order's invoice and send the payment link",
-    params: idParams, body: z.object({ orderId: z.string().min(1).max(64) }),
+    params: idParams, body: z.object({ orderId: z.string().min(1).max(64) }), response: S.sendInvoiceResponse,
     handler: async ({ params, body, user }) => {
       if (!can(user.role, "orders:write")) throw forbidden();
       const conv = getConv(ctx, params.id);
@@ -191,7 +192,7 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
   // ---- dev-only helper ----
   if (ctx.config.env !== "production") {
     r.add({
-      method: "post", path: "/dev/messenger/inbound", perm: "messaging:use", summary: "Dev: simulate a signed inbound Messenger message",
+      method: "post", path: "/dev/messenger/inbound", perm: "messaging:use", summary: "Dev: simulate a signed inbound Messenger message", response: S.inboundResponse,
       body: z.object({ psid: z.string().min(1).max(100), text: z.string().max(2000), fromAd: z.boolean().optional() }),
       handler: async ({ body }) => {
         const m = ctx.providers.messenger;
