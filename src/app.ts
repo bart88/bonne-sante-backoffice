@@ -149,7 +149,7 @@ export function buildApp(opts: BuildOptions = {}): BuiltApp {
       return new Response(body, {
         headers: {
           "Content-Type": MIME[extname(full)] ?? "application/octet-stream",
-          "Cache-Control": extname(full) === ".html" ? "no-cache" : "public, max-age=300",
+          "Cache-Control": extname(full) === ".html" || config.env !== "production" ? "no-cache" : "public, max-age=300",
         },
       });
     } catch {

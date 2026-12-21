@@ -1,4 +1,11 @@
 // Tiny DOM helpers. All text goes in via text nodes, so nothing here can inject HTML.
+
+// Node.append() turns a literal null/undefined/false child into the text "null"/"undefined"/"false".
+// Pages freely write `cond ? node : null`, so make append() skip those, as h() already does.
+const nativeAppend = Element.prototype.append;
+Element.prototype.append = function (...nodes) {
+  return nativeAppend.apply(this, nodes.filter((n) => n !== null && n !== undefined && n !== false));
+};
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
