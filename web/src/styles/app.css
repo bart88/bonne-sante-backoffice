@@ -107,3 +107,6 @@ dialog.modal.wide{max-width:820px}
   .kv{grid-template-columns:1fr}
 }
 @media print{.nav,.topbar,#toasts{display:none}.main{padding:0}}
+.stale{opacity:.6;transition:opacity .15s}
+.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}
+td.num,th.num{text-align:right}
