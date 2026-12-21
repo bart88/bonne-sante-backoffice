@@ -107,10 +107,10 @@ function ThreadBody(props: { conv: Conversation; messages: ChatMessage[]; onChan
         />
       </Show>
       <Show when={created()}>
-        {(c) => <OrderCreatedDialog conversationId={props.conv.id} windowOpen={open()} created={c()} onClose={() => setCreated(null)} />}
+        {(c) => <OrderCreatedDialog conversationId={props.conv.id} windowOpen={open()} created={c()} onClose={() => setCreated(null)} onSent={() => props.onChanged()} />}
       </Show>
       <Show when={invoiceOrders()}>
-        {(orders) => <SendInvoiceDialog conversation={props.conv} orders={orders()} onClose={() => setInvoiceOrders(null)} />}
+        {(orders) => <SendInvoiceDialog conversation={props.conv} orders={orders()} onClose={() => setInvoiceOrders(null)} onSent={() => props.onChanged()} />}
       </Show>
     </>
   );

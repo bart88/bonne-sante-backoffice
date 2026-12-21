@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AppContext } from "../../types.ts";
 import type { ExternalLine, ExternalOrder } from "../../providers/types.ts";
 import { findProduct } from "../../catalog.ts";
-import { badRequest, conflict, notFound } from "../../http.ts";
+import { badRequest, conflict, HttpError, notFound } from "../../http.ts";
 import { deliveryFeeFor } from "./delivery.ts";
 
 export interface ManualOrderInput {
@@ -212,11 +212,20 @@ export function getOrderRow(ctx: AppContext, orderId: string): OrderRow | undefi
   return ctx.db.get<OrderRow>("SELECT * FROM orders WHERE id = ?", orderId);
 }
 
+/** A failing payment provider is a 502 with a stable code, not an anonymous 500. The provider's message is not forwarded (it could contain customer data). */
+async function providerCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    throw new HttpError(502, "payment_provider_error", "The payment provider could not complete that request. Try again, or check the invoice in Stripe.");
+  }
+}
+
 export async function finalizeOrder(ctx: AppContext, orderId: string, userId: string): Promise<{ hostedUrl: string | null }> {
   const o = getOrderRow(ctx, orderId);
   if (!o) throw notFound("Order not found");
   if (o.payment_status !== "draft" || !o.external_id) throw conflict("Only a draft invoice can be finalised", "not_draft");
-  const ext = await ctx.providers.payments.finalizeInvoice(o.external_id);
+  const ext = await providerCall(() => ctx.providers.payments.finalizeInvoice(o.external_id!));
   ctx.db.run("UPDATE orders SET payment_status = ?, hosted_url = ?, updated_at = ? WHERE id = ?", ext.paymentStatus, ext.hostedUrl ?? null, now(), orderId);
   ctx.audit.record({ userId, action: "order.finalize", entity: "order", entityId: orderId, detail: { number: o.number } });
   return { hostedUrl: ext.hostedUrl ?? null };
@@ -226,7 +235,7 @@ export async function markOrderPaid(ctx: AppContext, orderId: string, userId: st
   const o = getOrderRow(ctx, orderId);
   if (!o) throw notFound("Order not found");
   if (o.payment_status !== "unpaid" || !o.external_id) throw conflict("Only an unpaid order can be marked paid", "not_unpaid");
-  const ext = await ctx.providers.payments.markInvoicePaidOutOfBand(o.external_id);
+  const ext = await providerCall(() => ctx.providers.payments.markInvoicePaidOutOfBand(o.external_id!));
   ctx.db.run("UPDATE orders SET payment_status = ?, updated_at = ? WHERE id = ?", ext.paymentStatus, now(), orderId);
   ctx.audit.record({ userId, action: "order.mark_paid", entity: "order", entityId: orderId, detail: { number: o.number } });
   await ctx.events.emit("order.paid", { orderId, number: o.number });

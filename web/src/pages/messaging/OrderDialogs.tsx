@@ -146,8 +146,8 @@ async function sendInvoice(conversationId: string, orderId: string): Promise<boo
 }
 
 /** Shown after "Create order from chat": link to the order and offer to send the invoice link. */
-export function OrderCreatedDialog(props: { conversationId: string; windowOpen: boolean; created: CreatedOrder; onClose: () => void }) {
-  const send = async () => { if (await sendInvoice(props.conversationId, props.created.orderId)) props.onClose(); };
+export function OrderCreatedDialog(props: { conversationId: string; windowOpen: boolean; created: CreatedOrder; onClose: () => void; onSent: () => void }) {
+  const send = async () => { if (await sendInvoice(props.conversationId, props.created.orderId)) { props.onSent(); props.onClose(); } };
   return (
     <Modal
       title="Order created"
@@ -163,9 +163,9 @@ export function OrderCreatedDialog(props: { conversationId: string; windowOpen: 
   );
 }
 
-export function SendInvoiceDialog(props: { conversation: Conversation; orders: CustomerOrder[]; onClose: () => void }) {
+export function SendInvoiceDialog(props: { conversation: Conversation; orders: CustomerOrder[]; onClose: () => void; onSent: () => void }) {
   const [orderId, setOrderId] = createSignal(() => props.orders[0]?.id ?? "");
-  const send = async () => { if (await sendInvoice(props.conversation.id, orderId())) props.onClose(); };
+  const send = async () => { if (await sendInvoice(props.conversation.id, orderId())) { props.onSent(); props.onClose(); } };
   return (
     <Modal title="Send invoice" onClose={props.onClose} footer={<button type="button" class="primary" onClick={() => void send()}>Send invoice link</button>}>
       <Field label="Order">

@@ -186,8 +186,14 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
       const address = body.address !== undefined ? (body.address?.trim() || null) : curAddress;
       if (fulfilment === "delivery" && !address) throw badRequest("A delivery address is required", "address_required");
       const notes = body.notes !== undefined ? (body.notes?.trim() || null) : undefined;
+      // A draft manual invoice has no money attached yet, so its delivery fee follows the fulfilment and address.
+      // Paid, finalized and Stripe-created orders keep the amounts the customer was charged.
+      const reprice = o.source === "manual" && o.payment_status === "draft";
+      const feeCents = reprice ? (fulfilment === "delivery" ? deliveryFeeFor(address).feeCents : 0) : o.delivery_fee_cents;
+      const totalCents = o.total_cents - o.delivery_fee_cents + feeCents;
       ctx.db.run(
-        "UPDATE orders SET fulfilment = ?, address_enc = ?, notes_enc = CASE WHEN ? THEN ? ELSE notes_enc END, updated_at = ? WHERE id = ?",
+        "UPDATE orders SET delivery_fee_cents = ?, total_cents = ?, fulfilment = ?, address_enc = ?, notes_enc = CASE WHEN ? THEN ? ELSE notes_enc END, updated_at = ? WHERE id = ?",
+        feeCents, totalCents,
         fulfilment,
         address ? ctx.crypto.encrypt(address, `orders.address.${o.id}`) : null,
         notes !== undefined ? 1 : 0,

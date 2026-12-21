@@ -98,6 +98,38 @@ test("manual order is priced from the catalogue, ignoring client prices", async 
   assert.equal(d.notes, manual.notes);
 });
 
+test("editing a draft manual order reprices delivery; finalized orders keep their amounts", async () => {
+  const b = await testApp();
+  const c = await loggedIn(b, "staff");
+  const id = (await c.req("POST", "/api/orders", manual)).json.orderId;
+  const items = 7 * 1100 + 2 * 1000;
+  const total = async () => (await c.req("GET", `/api/orders/${id}`)).json.order;
+  assert.equal((await total()).totalCents, items + 1500);
+  await c.req("PATCH", `/api/orders/${id}`, { fulfilment: "pickup" });
+  assert.deepEqual([(await total()).deliveryFeeCents, (await total()).totalCents], [0, items]);
+  await c.req("PATCH", `/api/orders/${id}`, { fulfilment: "delivery", address: "1 Hills Rd, Stirling SA 5152" });
+  assert.deepEqual([(await total()).deliveryFeeCents, (await total()).totalCents], [0, items]); // unknown postcode: invoice-only
+  await c.req("PATCH", `/api/orders/${id}`, { address: "1 Beach Rd, Glenelg SA 5045" });
+  await c.req("PATCH", `/api/orders/${id}`, { address: "5 Park St, Rostrevor SA 5073" });
+  assert.equal((await total()).deliveryFeeCents, 1500);
+  await c.req("POST", `/api/orders/${id}/finalize`);
+  const before = await total();
+  await c.req("PATCH", `/api/orders/${id}`, { fulfilment: "pickup" });
+  assert.equal((await total()).totalCents, before.totalCents);
+});
+
+test("a failing payment provider gives a clean 502, not an anonymous 500", async () => {
+  const b = await testApp();
+  const c = await loggedIn(b, "staff");
+  const id = (await c.req("POST", "/api/orders", manual)).json.orderId;
+  const payments = b.ctx.providers.payments as StubPayments;
+  payments.finalizeInvoice = async () => { throw new Error("boom: Zelda Plaintext"); };
+  const r = await c.req("POST", `/api/orders/${id}/finalize`);
+  assert.equal(r.status, 502);
+  assert.equal(r.json.error.code, "payment_provider_error");
+  assert.ok(!JSON.stringify(r.json).includes("Zelda"));
+});
+
 test("manual order validation", async () => {
   const b = await testApp();
   const c = await loggedIn(b, "staff");
