@@ -1,6 +1,6 @@
 # Architecture
 
-One Node process, one SQLite file, no build step.
+One Node process (no build step) and one SQLite file, plus a statically built web client.
 
 ```
 clients (web PWA, iOS/Android shells)  ──HTTPS──▶  Hono app
@@ -8,7 +8,7 @@ clients (web PWA, iOS/Android shells)  ──HTTPS──▶  Hono app
                                                     ├─ session (cookie or Bearer) + CSRF origin check
                                                     ├─ /api/*   JSON routes (zod-validated, permission-checked)
                                                     ├─ /hooks/* signature-verified webhooks
-                                                    └─ static web client (public/)
+                                                    └─ static web client (web/dist, built from web/)
                                                   modules: core · orders · production · printing · messaging
                                                   providers: payments (Stripe stub) · messenger (Messenger stub)
                                                   node:sqlite (WAL)  +  field-level encryption (src/crypto.ts)
@@ -39,7 +39,7 @@ Removing a module is the reverse. Tables stay in the file until you drop them de
 
 ## Clients
 
-The API is the product. `GET /api/openapi.json` describes every route, so typed clients for iOS, Android or other tools can be generated from it. The web client (`public/`) is plain JavaScript with no build step and no third-party scripts. Native apps authenticate with the Bearer token returned by `/api/auth/login`.
+The API is the product. `GET /api/openapi.json` describes every route, so typed clients for iOS, Android or other tools can be generated from it. The web client (`web/`) is a TypeScript single-page app built with SolidJS 2.0 and Vite. Its API types are generated from that OpenAPI document (`npm run api-types`), so a change to a route's zod schema is a compile error in the UI. It ships no third-party scripts and builds to static files that this server serves; see `web/CONVENTIONS.md`. Native apps authenticate with the Bearer token returned by `/api/auth/login`.
 
 ## Data model (core tables)
 

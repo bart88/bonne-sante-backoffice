@@ -1,0 +1,6 @@
+.thread > .pagehead { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.thread .banner { padding: 6px 14px; }
+.thread > .empty { margin: auto; }
+.orderline { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.orderline select { flex: 1 1 220px; }
+.orderline input[type="number"] { width: 80px; }

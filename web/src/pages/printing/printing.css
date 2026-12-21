@@ -1,0 +1,5 @@
+.tpl-json { font-family: ui-monospace, Menlo, monospace; font-size: 13px; min-height: 280px; }
+.block-ref > div { margin-top: 8px; }
+.preview-row { align-items: flex-end; }
+.preview-row .field { flex: 1 1 240px; }
+.printer-note { margin-top: 12px; }

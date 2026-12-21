@@ -1,4 +1,5 @@
-node_modules
+**/node_modules
+**/dist
 .data
 backups
 .git
@@ -7,3 +8,4 @@ backups
 .env.*
 test
 docs
+tools

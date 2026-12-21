@@ -1,0 +1,7 @@
+.orderlines .row { align-items: flex-end; margin-bottom: 8px; }
+.orderlines .row > .qty { flex: 0 0 90px; }
+.orderlines .row > .rm { flex: 0 0 auto; }
+.batchline { margin-bottom: 4px; }
+.backlink { margin-bottom: 8px; }
+.badges { margin-bottom: 12px; }
+.pre { white-space: pre-wrap; }

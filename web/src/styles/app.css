@@ -18,9 +18,9 @@ code,.mono{font-family:ui-monospace,Menlo,monospace;font-size:.9em}
 .shell{display:grid;grid-template-columns:var(--nav) minmax(0,1fr);min-height:100vh}
 .nav{background:#1f3d31;color:#e9efe9;padding:16px 12px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh}
 .brand{font-weight:700;font-size:16px;padding:6px 10px 14px;letter-spacing:.01em}
-.nav a.navlink{color:#cfe0d6;text-decoration:none;padding:9px 10px;border-radius:6px;display:flex;gap:10px;align-items:center}
-.nav a.navlink:hover{background:rgba(255,255,255,.08)}
-.nav a.navlink.active{background:rgba(255,255,255,.16);color:#fff}
+.nav .navlink{background:none;border:0;width:100%;text-align:left;cursor:pointer;color:#cfe0d6;text-decoration:none;padding:9px 10px;border-radius:6px;display:flex;gap:10px;align-items:center}
+.nav .navlink:hover{background:rgba(255,255,255,.08)}
+.nav .navlink.active{background:rgba(255,255,255,.16);color:#fff}
 .nav .spacer{flex:1}
 .nav .who{font-size:13px;color:#b8cfc2;padding:8px 10px}
 .main{padding:24px 28px 80px;max-width:1200px;width:100%}
