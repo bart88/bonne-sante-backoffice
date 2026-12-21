@@ -1,4 +1,5 @@
 import type { Module } from "../../types.ts";
+import { registerOrderRoutes, registerOrderHooks } from "./routes.ts";
 
 /**
  * SCHEMA IS A CONTRACT: printing and messaging read these tables. Add columns freely,
@@ -70,5 +71,6 @@ export const ordersModule: Module = {
     { table: "orders", column: "address_enc" },
     { table: "orders", column: "notes_enc" },
   ],
-  routes() {},
+  routes: registerOrderRoutes,
+  hooks: registerOrderHooks,
 };

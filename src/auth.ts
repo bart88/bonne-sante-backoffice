@@ -207,7 +207,7 @@ export class Auth {
     let usedStep: number | null = null;
     if (row.totp_enabled) {
       if (!totp) throw new HttpError(401, "totp_required", "Enter your authentication code");
-      const secret = this.crypto.decrypt(row.totp_secret_enc, `users.totp.${row.id}`);
+      const secret = this.crypto.decrypt(row.totp_secret_enc, `users.totp_secret.${row.id}`);
       usedStep = verifyTotp(secret, totp, Date.now(), row.totp_last_step);
       if (usedStep === null) throw fail();
     }
@@ -270,14 +270,14 @@ export class Auth {
     const user = this.getUser(userId)!;
     if (user.totpEnabled) throw conflict("Two-factor authentication is already enabled", "totp_already_enabled");
     const secret = generateTotpSecret();
-    this.db.run("UPDATE users SET totp_secret_enc = ? WHERE id = ?", this.crypto.encrypt(secret, `users.totp.${userId}`), userId);
+    this.db.run("UPDATE users SET totp_secret_enc = ? WHERE id = ?", this.crypto.encrypt(secret, `users.totp_secret.${userId}`), userId);
     return { secret, uri: totpUri(secret, user.email) };
   }
 
   enableTotp(userId: string, code: string): void {
     const row = this.db.get<any>("SELECT totp_secret_enc, totp_last_step FROM users WHERE id = ?", userId);
     if (!row?.totp_secret_enc) throw badRequest("Start setup first", "totp_not_started");
-    const secret = this.crypto.decrypt(row.totp_secret_enc, `users.totp.${userId}`);
+    const secret = this.crypto.decrypt(row.totp_secret_enc, `users.totp_secret.${userId}`);
     const step = verifyTotp(secret, code, Date.now(), row.totp_last_step);
     if (step === null) throw badRequest("That code is not valid", "invalid_totp");
     this.db.run("UPDATE users SET totp_enabled = 1, totp_last_step = ? WHERE id = ?", step, userId);

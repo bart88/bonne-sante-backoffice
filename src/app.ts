@@ -56,7 +56,7 @@ function hostOf(c: { req: { header(n: string): string | undefined } }): string {
 export function buildApp(opts: BuildOptions = {}): BuiltApp {
   const config = loadConfig(opts.config);
   const db = new Db(config.dbPath);
-  const crypto = new Crypto(config.masterKey, config.masterKeyId, config.oldKeys, config.backupKey);
+  const crypto = new Crypto(config.masterKey, config.masterKeyId, config.oldKeys, config.backupKey, config.staticKey);
   const audit = new Audit(db, crypto);
   const events = new EventBus();
   const providers = opts.providers ?? createProviders(config);

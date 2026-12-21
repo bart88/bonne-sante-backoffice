@@ -10,6 +10,8 @@ export interface Config {
   dbPath: string;
   masterKey: Buffer;
   masterKeyId: string;
+  /** Stable key for blind indexes, audit chain, password pepper, backups. Required in production. */
+  staticKey: Buffer | null;
   oldKeys: Record<string, Buffer>;
   backupKey: Buffer | null;
   secureCookies: boolean;
@@ -62,6 +64,18 @@ export function loadConfig(
     }
   }
 
+  let staticKey = overrides.staticKey ?? null;
+  if (!staticKey) {
+    if (env.BACKOFFICE_STATIC_KEY) staticKey = b64Key("BACKOFFICE_STATIC_KEY", env.BACKOFFICE_STATIC_KEY);
+    else if (nodeEnv === "production") throw new Error("BACKOFFICE_STATIC_KEY is required in production (run: npm run keygen)");
+  }
+
+  if (!staticKey && !isMemory && nodeEnv !== "production") {
+    const p2 = join(dataDir, "dev-static.key");
+    if (!existsSync(p2)) writeFileSync(p2, randomBytes(32).toString("base64"), { mode: 0o600 });
+    staticKey = b64Key("dev-static.key", readFileSync(p2, "utf8").trim());
+  }
+
   const oldKeys: Record<string, Buffer> = {};
   for (const part of (env.BACKOFFICE_OLD_KEYS ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
     const idx = part.indexOf(":");
@@ -82,6 +96,7 @@ export function loadConfig(
     dbPath: env.DB_PATH ?? join(dataDir, "backoffice.db"),
     masterKey,
     masterKeyId: env.BACKOFFICE_MASTER_KEY_ID ?? "k1",
+    staticKey,
     oldKeys,
     backupKey: env.BACKOFFICE_BACKUP_KEY ? b64Key("BACKOFFICE_BACKUP_KEY", env.BACKOFFICE_BACKUP_KEY) : null,
     secureCookies: nodeEnv === "production",

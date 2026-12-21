@@ -11,7 +11,7 @@ Stack: Node 26 (type stripping, no build step), Hono, Zod, `node:sqlite`, `node:
 3. **Personal data is encrypted per field** using `ctx.crypto`:
    - `ctx.crypto.encrypt(value, "table.column.<rowId>")` / `decrypt(envelope, sameAad)`. The AAD must be exactly `table.column.rowId` so ciphertext cannot be moved between rows. Generate the row id (`randomUUID()`) **before** inserting.
    - Exact-match lookup: store `ctx.crypto.blindIndex("table.column", value)` (or `blindPhone`) in a `_bi` column and query on it. No `LIKE` on encrypted data; for name search, decrypt and filter in memory.
-   - List every encrypted column in `Module.encrypted` so key rotation finds it.
+   - List every encrypted column in `Module.encrypted` so key rotation finds it. **Convention: the AAD column part is the column name without `_enc`** (`name_enc` in table `customers` for row `X` uses AAD `customers.name.X`); `scripts/rotate-key.ts` relies on it.
    - Personal data means names, emails, phones, addresses, free-text notes, message bodies, PSIDs, rendered print payloads. Never put any of it in logs, audit `detail`, error messages or URLs.
 4. **Audit**: call `ctx.audit.record({ userId, action, entity, entityId, detail })` for every state change **and for every read of customer personal data** (e.g. `order.view`). `detail` holds ids/statuses/counts only.
 5. **Migrations**: `{ id: "001_x", sql }` entries, never edited once committed (append new ones). A module may only reference tables of modules registered before it (order: orders, production, printing, messaging).

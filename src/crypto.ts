@@ -57,17 +57,26 @@ export class Crypto {
   private pepper: Buffer;
   readonly backupKey: Buffer;
 
-  constructor(masterKey: Buffer, keyId = "k1", oldKeys: Record<string, Buffer> = {}, backupKey: Buffer | null = null) {
+  /**
+   * masterKey wraps the per-value data keys and CAN be rotated cheaply (see rewrap / scripts/rotate-key.ts).
+   * staticKey derives everything that must stay stable across rotations: blind indexes, session token
+   * hashes, the audit MAC chain, the password pepper and backups. If omitted it is derived from the
+   * master key, which is only safe if you never rotate the master key (dev and tests).
+   */
+  constructor(
+    masterKey: Buffer, keyId = "k1", oldKeys: Record<string, Buffer> = {},
+    backupKey: Buffer | null = null, staticKey: Buffer | null = null,
+  ) {
     if (masterKey.length !== 32) throw new Error("master key must be 32 bytes");
+    if (staticKey && staticKey.length !== 32) throw new Error("static key must be 32 bytes");
     this.keyId = keyId;
     this.kek = derive(masterKey, "bonne-sante/kek/v1");
-    // Subkeys come from the *current* master key. Rotating the master key changes
-    // them too, so blind indexes must be rebuilt as part of rotation (see scripts/rotate-key.ts).
-    this.blindKey = derive(masterKey, "bonne-sante/blind-index/v1");
-    this.tokenKey = derive(masterKey, "bonne-sante/session-token/v1");
-    this.auditKey = derive(masterKey, "bonne-sante/audit-chain/v1");
-    this.pepper = derive(masterKey, "bonne-sante/password-pepper/v1");
-    this.backupKey = backupKey ?? derive(masterKey, "bonne-sante/backup/v1");
+    const root = staticKey ?? masterKey;
+    this.blindKey = derive(root, "bonne-sante/blind-index/v1");
+    this.tokenKey = derive(root, "bonne-sante/session-token/v1");
+    this.auditKey = derive(root, "bonne-sante/audit-chain/v1");
+    this.pepper = derive(root, "bonne-sante/password-pepper/v1");
+    this.backupKey = backupKey ?? derive(root, "bonne-sante/backup/v1");
     for (const [kid, k] of Object.entries(oldKeys)) this.oldKeks.set(kid, derive(k, "bonne-sante/kek/v1"));
   }
 

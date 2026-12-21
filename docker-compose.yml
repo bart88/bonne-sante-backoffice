@@ -1,0 +1,15 @@
+# Local/self-hosted run. Secrets come from a .env file next to this one (never commit it).
+services:
+  backoffice:
+    build: .
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+    ports:
+      - "127.0.0.1:8787:8787"   # put a TLS-terminating proxy in front (Caddy, Fly, Cloudflare)
+    volumes:
+      - backoffice-data:/data
+    restart: unless-stopped
+volumes:
+  backoffice-data:

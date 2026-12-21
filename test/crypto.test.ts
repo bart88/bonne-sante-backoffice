@@ -96,3 +96,16 @@ test("TOTP verify: accepts drift of one step, rejects replay and bad codes", () 
   assert.equal(verifyTotp(secret, "000000", now), null);
   assert.equal(verifyTotp(secret, totpCode(secret, step + 5), now), null);
 });
+
+test("with a static key, rotating the master key keeps blind indexes, passwords and audit MACs valid", async () => {
+  const staticKey = key();
+  const m1 = key();
+  const a = new Crypto(m1, "k1", {}, null, staticKey);
+  const b = new Crypto(key(), "k2", { k1: m1 }, null, staticKey);
+  assert.equal(a.blindIndex("c", "x@y.z"), b.blindIndex("c", "x@y.z"));
+  assert.equal(a.auditMac("row"), b.auditMac("row"));
+  assert.equal(a.hashToken("t"), b.hashToken("t"));
+  assert.ok(await b.verifyPassword("pw-long-enough", await a.hashPassword("pw-long-enough")));
+  const blob = a.encryptBlob(Buffer.from("db"));
+  assert.equal(b.decryptBlob(blob).toString(), "db");
+});
