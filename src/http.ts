@@ -1,0 +1,187 @@
+import type { Context } from "hono";
+import { z } from "zod";
+import type { ZodType } from "zod";
+import type { App, SessionUser } from "./types.ts";
+import { can } from "./roles.ts";
+
+export class HttpError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message?: string) {
+    super(message ?? code);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export const badRequest = (message: string, code = "bad_request") => new HttpError(400, code, message);
+export const unauthorized = (message = "Authentication required", code = "unauthorized") => new HttpError(401, code, message);
+export const forbidden = (message = "Not allowed", code = "forbidden") => new HttpError(403, code, message);
+export const notFound = (message = "Not found") => new HttpError(404, "not_found", message);
+export const conflict = (message: string, code = "conflict") => new HttpError(409, code, message);
+
+type Method = "get" | "post" | "put" | "patch" | "delete";
+
+/**
+ * perm:
+ *   null      public (no login)
+ *   "session" any logged-in user, including a TOTP-restricted session
+ *   "x:y"     a permission checked against the user's role
+ */
+export type Perm = string | null;
+
+export interface HandlerArgs<P, Q, B> {
+  c: Context;
+  /** Non-null for every route except public ones. */
+  user: SessionUser;
+  params: P;
+  query: Q;
+  body: B;
+  ip: string;
+}
+
+export interface RouteDef<P = any, Q = any, B = any> {
+  method: Method;
+  path: string;
+  perm: Perm;
+  summary: string;
+  params?: ZodType<P>;
+  query?: ZodType<Q>;
+  body?: ZodType<B>;
+  response?: ZodType;
+  status?: number;
+  handler: (args: HandlerArgs<P, Q, B>) => unknown | Promise<unknown>;
+}
+
+export interface RouteDoc {
+  method: Method;
+  path: string;
+  perm: Perm;
+  summary: string;
+  tag: string;
+  params?: ZodType;
+  query?: ZodType;
+  body?: ZodType;
+  response?: ZodType;
+  status: number;
+}
+
+export const apiDocs = new WeakMap<App, RouteDoc[]>();
+
+export function clientIp(c: Context, trustProxy: boolean): string {
+  if (trustProxy) {
+    const xff = c.req.header("x-forwarded-for");
+    if (xff) return xff.split(",")[0]!.trim();
+  }
+  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
+  return env?.incoming?.socket?.remoteAddress ?? "unknown";
+}
+
+/** Registers JSON routes with validation, permission checks and OpenAPI docs. */
+export class Router {
+  private app: App;
+  private tag: string;
+  private prefix: string;
+  private trustProxy: boolean;
+
+  constructor(app: App, tag: string, opts: { prefix?: string; trustProxy?: boolean } = {}) {
+    this.app = app;
+    this.tag = tag;
+    this.prefix = opts.prefix ?? "/api";
+    this.trustProxy = opts.trustProxy ?? false;
+    if (!apiDocs.has(app)) apiDocs.set(app, []);
+  }
+
+  add<P, Q, B>(def: RouteDef<P, Q, B>): void {
+    const full = this.prefix + def.path;
+    apiDocs.get(this.app)!.push({
+      method: def.method, path: full, perm: def.perm, summary: def.summary, tag: this.tag,
+      params: def.params, query: def.query, body: def.body, response: def.response, status: def.status ?? 200,
+    });
+
+    this.app.on(def.method.toUpperCase(), full, async (c) => {
+      const user = c.get("user");
+      if (def.perm !== null) {
+        if (!user) throw unauthorized();
+        if (def.perm !== "session") {
+          if (user.restricted) throw forbidden("Set up two-factor authentication to continue", "totp_enrollment_required");
+          if (!can(user.role, def.perm)) throw forbidden();
+        }
+      }
+      const params = def.params ? def.params.parse(c.req.param()) : (c.req.param() as P);
+      const rawQuery = Object.fromEntries(new URL(c.req.url).searchParams);
+      const query = def.query ? def.query.parse(rawQuery) : (rawQuery as Q);
+      let body = undefined as B;
+      if (def.body) {
+        const ct = c.req.header("content-type") ?? "";
+        if (!ct.includes("application/json")) throw badRequest("Content-Type must be application/json", "unsupported_media_type");
+        let json: unknown;
+        try {
+          json = await c.req.json();
+        } catch {
+          throw badRequest("Invalid JSON body", "invalid_json");
+        }
+        body = def.body.parse(json);
+      }
+      const out = await def.handler({ c, user: user as SessionUser, params, query, body, ip: clientIp(c, this.trustProxy) });
+      if (out instanceof Response) return out;
+      return c.json(out ?? { ok: true }, (def.status ?? 200) as 200);
+    });
+  }
+
+  get<P = any, Q = any>(path: string, perm: Perm, summary: string, handler: RouteDef<P, Q, undefined>["handler"], extra: Partial<RouteDef<P, Q, undefined>> = {}) {
+    this.add({ method: "get", path, perm, summary, handler, ...extra });
+  }
+}
+
+function schemaOf(s: ZodType | undefined, io: "input" | "output" = "input") {
+  if (!s) return undefined;
+  try {
+    return z.toJSONSchema(s, { unrepresentable: "any", io });
+  } catch {
+    return {};
+  }
+}
+
+export function buildOpenApi(app: App) {
+  const paths: Record<string, any> = {};
+  for (const d of apiDocs.get(app) ?? []) {
+    const oaPath = d.path.replace(/:([A-Za-z0-9_]+)/g, "{$1}");
+    const parameters: any[] = [];
+    for (const name of [...oaPath.matchAll(/\{([^}]+)\}/g)].map((m) => m[1])) {
+      parameters.push({ name, in: "path", required: true, schema: { type: "string" } });
+    }
+    const q = schemaOf(d.query) as any;
+    for (const [name, schema] of Object.entries(q?.properties ?? {})) {
+      parameters.push({ name, in: "query", required: (q.required ?? []).includes(name), schema });
+    }
+    const body = schemaOf(d.body);
+    const resp = schemaOf(d.response, "output");
+    (paths[oaPath] ??= {})[d.method] = {
+      tags: [d.tag],
+      summary: d.summary,
+      ...(d.perm ? { description: d.perm === "session" ? "Requires a login." : `Requires permission \`${d.perm}\`.` } : { description: "Public." }),
+      parameters,
+      ...(body ? { requestBody: { required: true, content: { "application/json": { schema: body } } } } : {}),
+      responses: {
+        [String(d.status)]: { description: "OK", ...(resp ? { content: { "application/json": { schema: resp } } } : {}) },
+        "400": { description: "Validation error" },
+        ...(d.perm ? { "401": { description: "Not logged in" }, "403": { description: "Not allowed" } } : {}),
+      },
+    };
+  }
+  return {
+    openapi: "3.1.0",
+    info: { title: "Bonne Santé Back Office API", version: "0.1.0" },
+    servers: [{ url: "/" }],
+    components: { securitySchemes: { cookie: { type: "apiKey", in: "cookie", name: "bo_session" }, bearer: { type: "http", scheme: "bearer" } } },
+    security: [{ cookie: [] }, { bearer: [] }],
+    paths,
+  };
+}
+
+export function pageParams(query: { limit?: string; offset?: string }, maxLimit = 200) {
+  const limit = Math.min(Math.max(Number(query.limit ?? 50) || 50, 1), maxLimit);
+  const offset = Math.max(Number(query.offset ?? 0) || 0, 0);
+  return { limit, offset };
+}
