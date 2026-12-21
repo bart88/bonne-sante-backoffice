@@ -5,7 +5,7 @@ export const ROLES: Record<string, string[]> = {
     "orders:*", "production:*", "printing:*", "messaging:*", "audit:read", "users:read",
   ],
   staff: [
-    "orders:read", "orders:write", "orders:pay", "orders:complete",
+    "orders:read", "orders:write", "orders:pay", "orders:complete", "orders:pack",
     "production:read", "production:write",
     "printing:use", "messaging:use",
   ],

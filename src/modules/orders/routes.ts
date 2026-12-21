@@ -93,9 +93,9 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
       if (query.payment) { where.push("o.payment_status = ?"); params.push(query.payment); }
       if (query.fulfilment) { where.push("o.fulfilment = ?"); params.push(query.fulfilment); }
       if (query.q) {
-        const num = query.q.match(/^(?:bs-?)?(\d{3,})$/i);
-        if (num && !/^[\d\s+()-]{6,}$/.test(query.q) || query.q.toLowerCase().startsWith("bs-")) {
-          where.push("o.number = ?"); params.push(Number(num?.[1] ?? -1));
+        const num = query.q.match(/^(?:bs-?(\d+)|(\d{1,6}))$/i);
+        if (num) {
+          where.push("o.number = ?"); params.push(Number(num[1] ?? num[2]));
         } else {
           const ids = customerIdsForQuery(ctx, query.q);
           if (!ids.length) where.push("0");
