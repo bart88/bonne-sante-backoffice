@@ -1,34 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildOpenApi } from "../src/http.ts";
 import { loggedIn, testApp } from "./helpers.ts";
 import type { StubMessenger } from "../src/providers/stub-messenger.ts";
 
-/**
- * Routes that legitimately have no JSON response schema. Keep this list short and explicit.
- *  - GET /api/print/jobs/{id}/bytes   returns raw ESC/POS bytes (application/octet-stream)
- *  - GET /api/openapi.json            is the document itself
- * Webhooks (/hooks/*) are plain Hono routes, not part of the OpenAPI document.
- */
-const NO_SCHEMA_EXEMPT = new Set(["GET /api/print/jobs/{id}/bytes", "GET /api/openapi.json"]);
+/** Routes that legitimately have no JSON response schema: this one returns raw ESC/POS bytes. */
+const NO_SCHEMA_EXEMPT = new Set(["GET /api/print/jobs/{id}/bytes"]);
 
-/**
- * GET routes without path params that are not requested by the generic sweep because they need special setup.
- * (The openapi route is requested separately below.)
- */
-const SWEEP_EXEMPT = new Set(["GET /api/openapi.json"]);
-
-function collectRefs(node: unknown, out: Set<string>) {
-  if (Array.isArray(node)) node.forEach((n) => collectRefs(n, out));
-  else if (node && typeof node === "object") {
-    for (const [k, v] of Object.entries(node)) {
-      if (k === "$ref" && typeof v === "string") out.add(v);
-      else collectRefs(v, out);
-    }
-  }
-}
-
-test("every documented API route has a response schema, and handlers satisfy them", async () => {
+test("every API route has a response schema, and handlers satisfy them", async () => {
   assert.notEqual(process.env.NODE_ENV, "production", "response contract validation only runs outside production");
   const b = await testApp();
   const owner = await loggedIn(b, "owner");
@@ -141,35 +119,14 @@ test("every documented API route has a response schema, and handlers satisfy the
   assert.equal((await other.req("POST", "/api/auth/change-password", { current: "correct horse battery", next: "another long password" })).status, 200);
   assert.equal((await other.req("POST", "/api/auth/logout")).status, 200); // change-password keeps the current session
 
-  // ---- OpenAPI document ----
-  const res = await owner.req("GET", "/api/openapi.json");
-  assert.equal(res.status, 200);
-  const doc = res.json;
-  assert.deepEqual(doc, JSON.parse(JSON.stringify(buildOpenApi(b.app))));
-
-  const missing: string[] = [];
-  const seen = new Set<string>();
-  const sweep: string[] = [];
-  for (const [path, item] of Object.entries<any>(doc.paths)) {
-    for (const [method, op] of Object.entries<any>(item)) {
-      const key = `${method.toUpperCase()} ${path}`;
-      seen.add(key);
-      if (NO_SCHEMA_EXEMPT.has(key)) continue;
-      const success = Object.entries<any>(op.responses).filter(([code]) => code.startsWith("2"));
-      if (!success.length || success.some(([, r]) => !r.content?.["application/json"]?.schema)) missing.push(key);
-      if (method === "get" && !path.includes("{") && !SWEEP_EXEMPT.has(key)) sweep.push(path);
-    }
-  }
-  for (const k of NO_SCHEMA_EXEMPT) assert.ok(seen.has(k), `exempt route no longer exists: ${k}`);
-  assert.deepEqual(missing, [], `operations without a response schema:\n${missing.join("\n")}`);
-
-  // every $ref resolves inside the document
-  const refs = new Set<string>();
-  collectRefs(doc, refs);
-  for (const ref of refs) {
-    assert.ok(ref.startsWith("#/components/schemas/"), `unexpected ref ${ref}`);
-    assert.ok(ref.slice("#/components/schemas/".length) in doc.components.schemas, `dangling ref ${ref}`);
-  }
+  // ---- route maps ----
+  const routes = b.modules.flatMap((m) => Object.entries({ ...m.routes(b.ctx), ...m.devRoutes?.(b.ctx) }));
+  const keys = routes.map(([key]) => key);
+  assert.equal(new Set(keys).size, keys.length, "two features declare the same route");
+  for (const k of NO_SCHEMA_EXEMPT) assert.ok(keys.includes(k), `exempt route no longer exists: ${k}`);
+  const missing = routes.filter(([key, def]) => !def.response && !NO_SCHEMA_EXEMPT.has(key)).map(([key]) => key);
+  assert.deepEqual(missing, [], `routes without a response schema:\n${missing.join("\n")}`);
+  const sweep = keys.filter((k) => k.startsWith("GET ") && !k.includes("{")).map((k) => k.slice(4));
 
   // every parameterless GET returns 200 with the full data set present
   assert.ok(sweep.length >= 12, `expected a decent number of GET routes, got ${sweep.length}`);

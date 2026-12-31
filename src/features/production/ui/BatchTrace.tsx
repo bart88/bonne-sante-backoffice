@@ -8,7 +8,7 @@ import { fmtDate } from "../../../ui/lib/format";
 import type { Json } from "../../../ui/api/types";
 import "./production.css";
 
-type TraceOrder = Json<"/api/traceability/batch/{batchNumber}", "get">["orders"][number];
+type TraceOrder = Json<"GET /api/traceability/batch/{batchNumber}">["orders"][number];
 
 const columns: Column<TraceOrder>[] = [
   { label: "Customer", cell: (o) => o.customer?.name || "—" },

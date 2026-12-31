@@ -7,9 +7,7 @@ import { attempt } from "../../../ui/toast";
 import { fmtDate, money } from "../../../ui/lib/format";
 import { DialogBoundary } from "./DialogBoundary";
 import type { CatalogProducts, Conversation, CreateOrderBody, CreatedOrder, CustomerOrder } from "./types";
-import type { components } from "../../../ui/api/types";
-
-type Customer = components["schemas"]["Customer"];
+import type { Customer } from "../../orders/schemas.ts";
 
 interface Line { id: number; slug: string; variantId: string; qty: string }
 let nextLineId = 1;

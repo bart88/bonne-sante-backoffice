@@ -1,7 +1,9 @@
 import { createMemo, createSignal, For, isPending, Loading, refresh, Show } from "solid-js";
 import { useNavigate, useParams } from "@solidjs/router";
 import { call, http } from "../../../ui/api/client";
-import type { components } from "../../../ui/api/types";
+import type { OrderDetail as OrderDetailT, OrderLine } from "../schemas.ts";
+import type { Batch } from "../../production/schemas.ts";
+import type { PrintTemplate as Template, Printer } from "../../printing/schemas.ts";
 import { useSession } from "../../../ui/session";
 import { Badge, Field, PageHead } from "../../../ui/components";
 import { confirmDialog, Modal } from "../../../ui/Modal";
@@ -10,11 +12,6 @@ import { fmtDate, money } from "../../../ui/lib/format";
 import { EditOrderModal } from "./EditOrderModal";
 import "./orders.css";
 
-type OrderDetailT = components["schemas"]["OrderDetail"];
-type OrderLine = components["schemas"]["OrderLine"];
-type Batch = components["schemas"]["Batch"];
-type Template = components["schemas"]["PrintTemplate"];
-type Printer = components["schemas"]["Printer"];
 type TicketKind = "order" | "delivery" | "pickup";
 
 const TICKETS: { id: TicketKind; label: string }[] = [

@@ -5,7 +5,6 @@ import { HttpError, badRequest, conflict, forbidden, notFound, route } from "../
 import { can } from "../../roles.ts";
 import { StubMessenger } from "../../providers/stub-messenger.ts";
 import { createManualOrder, finalizeOrder, findOrCreateCustomer, getCustomerName } from "../orders/service.ts";
-import type { ManualOrderInput } from "../orders/service.ts";
 import { handleInbound } from "./inbound.ts";
 import type { ConvRow } from "./inbound.ts";
 import { windowStatus } from "./window.ts";
@@ -17,7 +16,7 @@ const buttons = z.array(z.object({ title: z.string().trim().min(1).max(20), url:
 const linkBody = z.object({ customerId: z.string().min(1).max(64) });
 const sendBody = z.object({ text: z.string().trim().min(1).max(2000), buttons: buttons.optional() });
 
-const manualOrderBody: z.ZodType<ManualOrderInput> = z.object({
+const manualOrderBody = z.object({
   customer: z.object({ name: z.string().trim().min(1).max(200), email: z.string().trim().max(200), phone: z.string().trim().max(50) }),
   fulfilment: z.enum(["pickup", "delivery"]),
   address: z.string().max(500).nullable().optional(),
@@ -72,8 +71,9 @@ async function sendAndStore(ctx: AppContext, c: ConvRow, content: { text: string
 }
 
 export const messagingRoutes = (ctx: AppContext) => ({
+  /** List conversations by latest activity */
   "GET /api/conversations": route({
-    perm: "messaging:use", summary: "List conversations by latest activity", response: S.conversationsResponse,
+    perm: "messaging:use", response: S.conversationsResponse,
     handler: () => {
       const rows = ctx.db.all<ConvRow>("SELECT * FROM conversations ORDER BY last_message_at DESC LIMIT 200");
       return { conversations: rows.map((c) => {
@@ -85,8 +85,9 @@ export const messagingRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Open a conversation (marks it read) */
   "GET /api/conversations/{id}": route({
-    perm: "messaging:use", summary: "Open a conversation (marks it read)", params: idParams, response: S.conversationDetailResponse,
+    perm: "messaging:use", params: idParams, response: S.conversationDetailResponse,
     handler: ({ params, user }) => {
       const c = getConv(ctx, params.id);
       ctx.db.run("UPDATE conversations SET unread = 0 WHERE id = ?", c.id);
@@ -104,8 +105,9 @@ export const messagingRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Send a message (inside the messaging window) */
   "POST /api/conversations/{id}/messages": route({
-    perm: "messaging:use", summary: "Send a message (inside the messaging window)",
+    perm: "messaging:use",
     params: idParams, body: sendBody, status: 201, response: S.sendMessageResponse,
     handler: async ({ params, body, user, c }) => {
       const conv = getConv(ctx, params.id);
@@ -116,8 +118,9 @@ export const messagingRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Link a conversation to a customer */
   "POST /api/conversations/{id}/link-customer": route({
-    perm: "messaging:use", summary: "Link a conversation to a customer",
+    perm: "messaging:use",
     params: idParams, body: linkBody, response: S.conversation,
     handler: ({ params, body, user }) => {
       const conv = getConv(ctx, params.id);
@@ -127,8 +130,9 @@ export const messagingRoutes = (ctx: AppContext) => ({
       return summary(ctx, getConv(ctx, conv.id));
     },
   }),
+  /** Unlink the customer */
   "DELETE /api/conversations/{id}/link-customer": route({
-    perm: "messaging:use", summary: "Unlink the customer", params: idParams, response: S.conversation,
+    perm: "messaging:use", params: idParams, response: S.conversation,
     handler: ({ params, user }) => {
       const conv = getConv(ctx, params.id);
       ctx.db.run("UPDATE conversations SET customer_id = NULL WHERE id = ?", conv.id);
@@ -137,8 +141,9 @@ export const messagingRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Suggest customers matching the Messenger display name */
   "GET /api/conversations/{id}/suggest-customers": route({
-    perm: "messaging:use", summary: "Suggest customers matching the Messenger display name", params: idParams, response: S.suggestCustomersResponse,
+    perm: "messaging:use", params: idParams, response: S.suggestCustomersResponse,
     handler: ({ params, user }) => {
       const conv = getConv(ctx, params.id);
       const dn = (displayName(ctx, conv) ?? "").trim().toLowerCase();
@@ -160,8 +165,9 @@ export const messagingRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Create a manual order for this conversation's customer */
   "POST /api/conversations/{id}/create-order": route({
-    perm: "messaging:use", summary: "Create a manual order for this conversation's customer",
+    perm: "messaging:use",
     params: idParams, body: manualOrderBody, status: 201, response: S.createOrderResponse,
     handler: async ({ params, body, user }) => {
       if (!can(user.role, "orders:write")) throw forbidden();
@@ -174,8 +180,9 @@ export const messagingRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Finalise the order's invoice and send the payment link */
   "POST /api/conversations/{id}/send-invoice": route({
-    perm: "messaging:use", summary: "Finalise the order's invoice and send the payment link",
+    perm: "messaging:use",
     params: idParams, body: z.object({ orderId: z.string().min(1).max(64) }), response: S.sendInvoiceResponse,
     handler: async ({ params, body, user }) => {
       if (!can(user.role, "orders:write")) throw forbidden();
@@ -200,8 +207,9 @@ export const messagingRoutes = (ctx: AppContext) => ({
 
 /** Mounted outside production only. */
 export const messagingDevRoutes = (ctx: AppContext) => ({
+  /** Dev: simulate a signed inbound Messenger message */
   "POST /api/dev/messenger/inbound": route({
-    perm: "messaging:use", summary: "Dev: simulate a signed inbound Messenger message", response: S.inboundResponse,
+    perm: "messaging:use", response: S.inboundResponse,
     body: z.object({ psid: z.string().min(1).max(100), text: z.string().max(2000), fromAd: z.boolean().optional() }),
     handler: async ({ body }) => {
       const m = ctx.providers.messenger;

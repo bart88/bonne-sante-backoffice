@@ -24,8 +24,9 @@ function present(b: any) {
 const packParams = z.object({ orderId: z.string(), lineId: z.string() });
 
 export const productionRoutes = (ctx: AppContext) => ({
+  /** List batches */
   "GET /api/batches": route({
-    perm: "production:read", summary: "List batches", response: S.batchesResponse,
+    perm: "production:read", response: S.batchesResponse,
     query: z.object({ product: z.string().optional(), from: date.optional(), to: date.optional(), q: z.string().max(60).optional() }),
     handler: ({ query }) => {
       const where: string[] = [];
@@ -39,8 +40,9 @@ export const productionRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Batch detail with allocations */
   "GET /api/batches/{id}": route({
-    perm: "production:read", summary: "Batch detail with allocations", response: S.batchDetailResponse,
+    perm: "production:read", response: S.batchDetailResponse,
     params: z.object({ id: z.string() }),
     handler: ({ user, params }) => {
       const b = ctx.db.get(`${BATCH_SQL} WHERE b.id = ?`, params.id);
@@ -54,8 +56,9 @@ export const productionRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Record a production batch */
   "POST /api/batches": route({
-    perm: "production:write", summary: "Record a production batch", status: 201, response: S.batch,
+    perm: "production:write", status: 201, response: S.batch,
     body: z.object({
       productSlug: z.string(), quantity: z.number().int().min(1).max(100000),
       madeOn: date.optional(), bestBefore: date, notes: z.string().max(1000).nullish(),
@@ -86,8 +89,9 @@ export const productionRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Void a batch (only when nothing is allocated) */
   "POST /api/batches/{id}/void": route({
-    perm: "production:write", summary: "Void a batch (only when nothing is allocated)", response: okResponse,
+    perm: "production:write", response: okResponse,
     params: z.object({ id: z.string() }),
     handler: ({ user, params }) => {
       const b = ctx.db.get<any>(`${BATCH_SQL} WHERE b.id = ?`, params.id);
@@ -100,8 +104,9 @@ export const productionRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Allocate a batch to an order line */
   "POST /api/orders/{orderId}/lines/{lineId}/pack": route({
-    perm: "orders:pack", summary: "Allocate a batch to an order line", response: S.packResponse,
+    perm: "orders:pack", response: S.packResponse,
     params: packParams, body: z.object({ batchId: z.string(), qty: z.number().int().min(1) }), status: 201,
     handler: async ({ user, params, body }) => {
       const order = getOrderRow(ctx, params.orderId);
@@ -129,8 +134,9 @@ export const productionRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Undo a packing allocation */
   "DELETE /api/orders/{orderId}/lines/{lineId}/pack/{allocationId}": route({
-    perm: "orders:pack", summary: "Undo a packing allocation", response: okResponse,
+    perm: "orders:pack", response: okResponse,
     params: packParams.extend({ allocationId: z.string() }),
     handler: ({ user, params }) => {
       const order = getOrderRow(ctx, params.orderId);
@@ -146,8 +152,9 @@ export const productionRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Recall trace: who received a batch */
   "GET /api/traceability/batch/{batchNumber}": route({
-    perm: "production:write", summary: "Recall trace: who received a batch", response: S.traceResponse,
+    perm: "production:write", response: S.traceResponse,
     params: z.object({ batchNumber: z.string() }),
     handler: ({ user, params }) => {
       const b = ctx.db.get<any>(`${BATCH_SQL} WHERE b.batch_number = ?`, params.batchNumber);
@@ -173,8 +180,9 @@ export const productionRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Units made, open demand and stock */
   "GET /api/production/summary": route({
-    perm: "production:read", summary: "Units made, open demand and stock", response: S.summaryResponse,
+    perm: "production:read", response: S.summaryResponse,
     handler: () => {
       const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
       const made = new Map(ctx.db.all<{ s: string; n: number }>("SELECT product_slug AS s, SUM(quantity) AS n FROM batches WHERE voided = 0 AND made_on >= ? GROUP BY product_slug", since).map((x) => [x.s, x.n]));

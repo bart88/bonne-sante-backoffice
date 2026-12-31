@@ -5,7 +5,7 @@ import { Modal } from "../../../../ui/Modal";
 import { Field } from "../../../../ui/components";
 import { attempt, toast } from "../../../../ui/toast";
 
-export type User = Json<"/api/users", "get">["users"][number];
+export type User = Json<"GET /api/users">["users"][number];
 type Role = User["role"];
 
 const ROLES: readonly Role[] = ["owner", "manager", "staff", "packer"];

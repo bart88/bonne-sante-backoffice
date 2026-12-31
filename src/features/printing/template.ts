@@ -18,7 +18,7 @@ export type Block =
   | { type: "feed"; lines: number }
   | { type: "cut" };
 
-export const blockSchema: z.ZodType<Block> = z.lazy(() =>
+export const blockSchema: z.ZodType<Block, Block> = z.lazy(() =>
   z.union([
     z.object({ type: z.literal("text"), text: str(500), align: alignEnum.optional(), bold: z.boolean().optional(), size: sizeEnum.optional(), invert: z.boolean().optional() }).strict(),
     z.object({ type: z.literal("line"), char: z.string().length(1).optional() }).strict(),

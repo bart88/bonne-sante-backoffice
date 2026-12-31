@@ -1,14 +1,12 @@
 import { createMemo, createSignal, createStore, For, Loading, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { call, errorMessage, http } from "../../../ui/api/client";
-import type { components } from "../../../ui/api/types";
+import type { CatalogProduct as Product, Fulfilment } from "../schemas.ts";
 import { ErrorBox, Field, PageHead } from "../../../ui/components";
 import { toast } from "../../../ui/toast";
 import { money } from "../../../ui/lib/format";
 import "./orders.css";
 
-type Product = components["schemas"]["CatalogProduct"];
-type Fulfilment = components["schemas"]["Fulfilment"];
 interface LineDraft { key: number; slug: string; variantId: string; qty: string }
 
 const asFulfilment = (v: string): Fulfilment => (v === "delivery" ? "delivery" : "pickup");

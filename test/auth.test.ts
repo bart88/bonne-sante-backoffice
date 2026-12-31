@@ -146,16 +146,11 @@ test("cookie sessions reject cross-origin writes (CSRF)", async () => {
   assert.equal(same.status, 200);
 });
 
-test("security headers and OpenAPI", async () => {
+test("security headers", async () => {
   const b = await testApp();
-  const owner = await loggedIn(b, "owner");
   const h = await b.app.request("/health");
   assert.match(h.headers.get("content-security-policy")!, /default-src 'self'/);
   assert.equal(h.headers.get("x-content-type-options"), "nosniff");
-  const spec = (await owner.req("GET", "/api/openapi.json")).json;
-  assert.equal(spec.openapi, "3.1.0");
-  assert.ok(spec.paths["/api/auth/login"].post);
-  assert.ok(spec.paths["/api/users/{id}"].patch);
 });
 
 test("host separation: webhooks only on the hooks host, admin only on the admin host", async () => {

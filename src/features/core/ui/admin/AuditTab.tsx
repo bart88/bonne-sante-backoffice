@@ -6,7 +6,7 @@ import type { Column } from "../../../../ui/components";
 import { attempt, toast } from "../../../../ui/toast";
 import { fmtDate } from "../../../../ui/lib/format";
 
-type Entry = Json<"/api/audit", "get">["entries"][number];
+type Entry = Json<"GET /api/audit">["entries"][number];
 
 const columns: Column<Entry>[] = [
   { label: "When", class: "nowrap", cell: (e) => fmtDate(e.ts) },

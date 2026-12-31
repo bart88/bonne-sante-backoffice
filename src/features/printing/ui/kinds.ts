@@ -1,9 +1,6 @@
-import type { components } from "../../../ui/api/types";
+export type { PrintKind, PrintTemplate, Printer, PrinterKind } from "../schemas.ts";
+import type { PrintKind, PrintTemplate, Printer, PrinterKind } from "../schemas.ts";
 
-export type PrintKind = components["schemas"]["PrintKind"];
-export type PrinterKind = components["schemas"]["PrinterKind"];
-export type Printer = components["schemas"]["Printer"];
-export type PrintTemplate = components["schemas"]["PrintTemplate"];
 export type TemplateBody = PrintTemplate["body"];
 
 export const KINDS: readonly { id: PrintKind; label: string }[] = [

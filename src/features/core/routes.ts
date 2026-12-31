@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AppContext } from "../../types.ts";
 import type { Auth } from "../../auth.ts";
-import { buildOpenApi, route } from "../../http.ts";
+import { route } from "../../http.ts";
 import { ROLES, permissionsFor } from "../../roles.ts";
 import { forbiddenIf } from "./helpers.ts";
 import { okResponse } from "../common-schemas.ts";
@@ -12,8 +12,9 @@ const roleEnum = S.roleName;
 export const COOKIE = "bo_session";
 
 export const coreRoutes = (ctx: AppContext, auth: Auth, moduleNames: () => string[]) => ({
+  /** Log in with email, password and (if enabled) an authentication code */
   "POST /api/auth/login": route({
-    perm: null, summary: "Log in with email, password and (if enabled) an authentication code",
+    perm: null,
     response: S.loginResponse,
     body: z.object({ email: z.string().min(3).max(200), password: z.string().min(1).max(500), totp: z.string().max(10).optional() }),
     handler: async ({ c, body, ip }) => {
@@ -28,8 +29,9 @@ export const coreRoutes = (ctx: AppContext, auth: Auth, moduleNames: () => strin
     },
   }),
 
+  /** Log out */
   "POST /api/auth/logout": route({
-    perm: "session", summary: "Log out", response: okResponse,
+    perm: "session", response: okResponse,
     handler: ({ c, user }) => {
       auth.logout(user.sessionId);
       c.header("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
@@ -38,8 +40,9 @@ export const coreRoutes = (ctx: AppContext, auth: Auth, moduleNames: () => strin
     },
   }),
 
+  /** Current user, permissions and installed modules */
   "GET /api/auth/me": route({
-    perm: "session", summary: "Current user, permissions and installed modules", response: S.meResponse,
+    perm: "session", response: S.meResponse,
     handler: ({ user }) => ({
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
       restricted: user.restricted,
@@ -49,8 +52,9 @@ export const coreRoutes = (ctx: AppContext, auth: Auth, moduleNames: () => strin
     }),
   }),
 
+  /** Change your password (ends your other sessions) */
   "POST /api/auth/change-password": route({
-    perm: "session", summary: "Change your password (ends your other sessions)", response: okResponse,
+    perm: "session", response: okResponse,
     body: z.object({ current: z.string(), next: z.string() }),
     handler: async ({ user, body }) => {
       await auth.changePassword(user.id, body.current, body.next, user.sessionId);
@@ -59,13 +63,15 @@ export const coreRoutes = (ctx: AppContext, auth: Auth, moduleNames: () => strin
     },
   }),
 
+  /** Begin two-factor setup; returns the secret and otpauth URI */
   "POST /api/auth/totp/setup": route({
-    perm: "session", summary: "Begin two-factor setup; returns the secret and otpauth URI", response: S.totpSetupResponse,
+    perm: "session", response: S.totpSetupResponse,
     handler: ({ user }) => auth.startTotp(user.id),
   }),
 
+  /** Confirm two-factor setup with a code */
   "POST /api/auth/totp/enable": route({
-    perm: "session", summary: "Confirm two-factor setup with a code", response: okResponse,
+    perm: "session", response: okResponse,
     body: z.object({ code: z.string().length(6) }),
     handler: ({ user, body }) => {
       auth.enableTotp(user.id, body.code);
@@ -74,18 +80,21 @@ export const coreRoutes = (ctx: AppContext, auth: Auth, moduleNames: () => strin
     },
   }),
 
+  /** Roles and their permission patterns */
   "GET /api/roles": route({
-    perm: "users:read", summary: "Roles and their permission patterns", response: S.rolesResponse,
+    perm: "users:read", response: S.rolesResponse,
     handler: () => ({ roles: ROLES }),
   }),
 
+  /** List staff users */
   "GET /api/users": route({
-    perm: "users:read", summary: "List staff users", response: S.usersResponse,
+    perm: "users:read", response: S.usersResponse,
     handler: () => ({ users: auth.listUsers() }),
   }),
 
+  /** Create a staff user */
   "POST /api/users": route({
-    perm: "users:admin", summary: "Create a staff user", status: 201, response: S.user,
+    perm: "users:admin", status: 201, response: S.user,
     body: z.object({ email: z.email(), name: z.string().min(1).max(100), role: roleEnum, password: z.string().min(12).max(200) }),
     handler: async ({ user, body }) => {
       const created = await auth.createUser(body);
@@ -94,8 +103,9 @@ export const coreRoutes = (ctx: AppContext, auth: Auth, moduleNames: () => strin
     },
   }),
 
+  /** Update a user (name, role, active, password reset) */
   "PATCH /api/users/{id}": route({
-    perm: "users:admin", summary: "Update a user (name, role, active, password reset)", response: S.user,
+    perm: "users:admin", response: S.user,
     params: z.object({ id: z.string() }),
     body: z.object({
       name: z.string().min(1).max(100).optional(), role: roleEnum.optional(),
@@ -112,8 +122,9 @@ export const coreRoutes = (ctx: AppContext, auth: Auth, moduleNames: () => strin
     },
   }),
 
+  /** Remove a user's two-factor secret */
   "POST /api/users/{id}/reset-totp": route({
-    perm: "users:admin", summary: "Remove a user's two-factor secret", response: okResponse,
+    perm: "users:admin", response: okResponse,
     params: z.object({ id: z.string() }),
     handler: ({ user, params }) => {
       auth.resetTotp(params.id);
@@ -122,21 +133,18 @@ export const coreRoutes = (ctx: AppContext, auth: Auth, moduleNames: () => strin
     },
   }),
 
+  /** Recent audit log entries */
   "GET /api/audit": route({
-    perm: "audit:read", summary: "Recent audit log entries", response: S.auditResponse,
+    perm: "audit:read", response: S.auditResponse,
     query: z.object({ limit: z.string().optional(), entity: z.string().optional(), entityId: z.string().optional(), before: z.string().optional() }),
     handler: ({ query }) => ({
       entries: ctx.audit.list({ limit: query.limit ? Number(query.limit) : undefined, entity: query.entity, entityId: query.entityId, before: query.before ? Number(query.before) : undefined }),
     }),
   }),
 
+  /** Verify the audit log hash chain */
   "GET /api/audit/verify": route({
-    perm: "audit:read", summary: "Verify the audit log hash chain", response: S.auditVerifyResponse,
+    perm: "audit:read", response: S.auditVerifyResponse,
     handler: () => ctx.audit.verify(),
-  }),
-
-  "GET /api/openapi.json": route({
-    perm: "session", summary: "OpenAPI description of this API",
-    handler: ({ c }) => c.json(buildOpenApi(ctx.app)),
   }),
 });

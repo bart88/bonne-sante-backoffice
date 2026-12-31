@@ -1,7 +1,6 @@
 import { Badge } from "../../../ui/components";
-import type { components } from "../../../ui/api/types";
-
-export type Batch = components["schemas"]["Batch"];
+export type { Batch } from "../schemas.ts";
+import type { Batch } from "../schemas.ts";
 
 export function BatchStatus(props: { batch: Batch }) {
   return props.batch.voided

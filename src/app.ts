@@ -12,7 +12,7 @@ import { EventBus } from "./events.ts";
 import { createProviders } from "./providers/index.ts";
 import type { Providers } from "./providers/types.ts";
 import { Auth } from "./auth.ts";
-import { HttpError, Router } from "./http.ts";
+import { HttpError, mountRoutes } from "./http.ts";
 import { createCoreModule } from "./features/core/index.ts";
 import { COOKIE } from "./features/core/routes.ts";
 import { featureModules } from "./features/index.ts";
@@ -63,7 +63,7 @@ export function buildApp(opts: BuildOptions = {}): BuiltApp {
   const events = new EventBus();
   const providers = opts.providers ?? createProviders(config);
   const app: App = new Hono<AppEnv>();
-  const ctx: AppContext = { config, db, crypto, audit, events, providers, app };
+  const ctx: AppContext = { config, db, crypto, audit, events, providers };
   const auth = new Auth(ctx);
 
   const moduleNames: string[] = [];
@@ -130,9 +130,8 @@ export function buildApp(opts: BuildOptions = {}): BuiltApp {
   app.get("/health", (c) => c.json({ ok: true }));
 
   for (const m of modules) {
-    const router = new Router(app, m.name, { trustProxy: config.trustProxy });
-    router.mount(m.routes(ctx));
-    if (config.env !== "production" && m.devRoutes) router.mount(m.devRoutes(ctx));
+    mountRoutes(app, m.routes(ctx), config);
+    if (config.env !== "production" && m.devRoutes) mountRoutes(app, m.devRoutes(ctx), config);
     m.hooks?.(ctx, app);
   }
 

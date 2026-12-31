@@ -12,14 +12,14 @@ export const batch = z.object({
   quantity: z.number().int(),
   allocated: z.number().int(), remaining: z.number().int(),
   madeOn: isoDay, bestBefore: isoDay, notes: z.string().nullable(), voided: z.boolean(), createdAt: isoDateTime,
-}).meta({ id: "Batch" });
+});
 
 export const batchesResponse = z.object({ batches: z.array(batch) });
 
 export const allocation = z.object({
   allocationId: z.string(), orderId: z.string(), orderNumber: z.number().int(), orderLabel: z.string(),
   lineId: z.string(), qty: z.number().int(), packedAt: isoDateTime,
-}).meta({ id: "Allocation" });
+});
 
 export const batchDetailResponse = z.object({ batch, allocations: z.array(allocation) });
 
@@ -40,3 +40,9 @@ export const productSummary = z.object({
 });
 
 export const summaryResponse = z.object({ since: isoDay, products: z.array(productSummary) });
+
+// ---- types used by the UI ----
+
+export type Batch = z.output<typeof batch>;
+export type Allocation = z.output<typeof allocation>;
+export type TraceOrder = z.output<typeof traceOrder>;

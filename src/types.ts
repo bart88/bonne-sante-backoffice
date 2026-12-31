@@ -27,8 +27,6 @@ export interface AppContext {
   audit: Audit;
   events: EventBus;
   providers: Providers;
-  /** Registry used by the Router to build /api/openapi.json. */
-  app: App;
 }
 
 /** A column holding envelope-encrypted data. Listed so key rotation can find it. */

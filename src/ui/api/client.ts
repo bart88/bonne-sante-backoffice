@@ -1,5 +1,4 @@
-import createClient from "openapi-fetch";
-import type { paths } from "./schema";
+import type { Init, Json, KeyOf, PathsOf } from "./types";
 
 /** Every non-2xx response becomes an ApiError carrying the server's stable `code`. */
 export class ApiError extends Error {
@@ -21,13 +20,30 @@ export function onUnauthorized(fn: () => void): void {
   unauthorizedHandler = fn;
 }
 
-/** Typed client: paths, params, bodies and responses all come from the server's OpenAPI document. */
-export const http = createClient<paths>({ baseUrl: "", credentials: "same-origin" });
-
 type Result<D> = { data?: D; error?: unknown; response: Response };
+interface AnyInit { params?: { path?: Record<string, string>; query?: Record<string, unknown> }; body?: unknown }
+
+async function send(method: string, path: string, init: AnyInit = {}): Promise<Result<unknown>> {
+  const query = new URLSearchParams();
+  for (const [k, v] of Object.entries(init.params?.query ?? {})) if (v !== undefined && v !== null) query.set(k, String(v));
+  const url = path.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(init.params?.path?.[name] ?? ""));
+  const response = await fetch(query.size ? `${url}?${query}` : url, {
+    method, credentials: "same-origin",
+    ...(init.body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) }),
+  });
+  if (response.ok) return { data: await response.json(), response };
+  return { error: await response.json().catch(() => undefined), response };
+}
+
+const verb = <M extends string>(method: M) =>
+  <P extends PathsOf<M>>(path: P, ...[init]: {} extends Init<KeyOf<M, P>> ? [init?: Init<KeyOf<M, P>>] : [init: Init<KeyOf<M, P>>]) =>
+    send(method, path, init as AnyInit | undefined) as Promise<Result<Json<KeyOf<M, P>>>>;
+
+/** Typed client: paths, params, bodies and responses come straight from the server's route maps. */
+export const http = { GET: verb("GET"), POST: verb("POST"), PUT: verb("PUT"), PATCH: verb("PATCH"), DELETE: verb("DELETE") };
 
 /**
- * Unwraps an openapi-fetch result: returns the typed `data` or throws ApiError.
+ * Unwraps a result: returns the typed `data` or throws ApiError.
  *   const { orders } = await call(http.GET("/api/orders", { params: { query: { limit: 50 } } }));
  */
 export async function call<D>(request: Promise<Result<D>>): Promise<D> {

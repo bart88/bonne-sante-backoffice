@@ -7,11 +7,9 @@ import type { Column } from "../../../ui/components";
 import { confirmDialog } from "../../../ui/Modal";
 import { attempt } from "../../../ui/toast";
 import { fmtDate } from "../../../ui/lib/format";
-import type { components } from "../../../ui/api/types";
+import type { Allocation } from "../schemas.ts";
 import { LabelModal } from "./LabelModal";
 import "./production.css";
-
-type Allocation = components["schemas"]["Allocation"];
 
 export default function BatchDetail() {
   const session = useSession();

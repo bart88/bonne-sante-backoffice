@@ -14,6 +14,3 @@ export const okResponse = z.object({ ok: z.literal(true) });
 
 /** Offset pagination envelope fields. */
 export const pageFields = { total: z.number().int(), limit: z.number().int(), offset: z.number().int() };
-
-/** Error envelope produced by the global error handler. */
-export const errorEnvelope = z.object({ error: z.object({ code: z.string(), message: z.string() }) });

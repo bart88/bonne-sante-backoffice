@@ -70,18 +70,21 @@ function resolveTemplate(ctx: AppContext, kind: PrintKind, templateId?: string, 
 
 export const printingRoutes = (ctx: AppContext) => ({
   // ---- templates ----
+  /** List print templates */
   "GET /api/print/templates": route({
-    perm: "printing:use", summary: "List print templates", response: S.templatesResponse,
+    perm: "printing:use", response: S.templatesResponse,
     handler: () => ({
       templates: ctx.db.all("SELECT * FROM print_templates ORDER BY kind, name").map(templateOut),
     }),
   }),
+  /** Get a print template */
   "GET /api/print/templates/{id}": route({
-    perm: "printing:use", summary: "Get a print template", params: idParams, response: S.template,
+    perm: "printing:use", params: idParams, response: S.template,
     handler: ({ params }) => templateOut(getTemplate(ctx, params.id)),
   }),
+  /** Create a print template */
   "POST /api/print/templates": route({
-    perm: "printing:admin", summary: "Create a print template", body: templateBody, status: 201, response: S.template,
+    perm: "printing:admin", body: templateBody, status: 201, response: S.template,
     handler: ({ body, user }) => {
       const id = randomUUID();
       const now = new Date().toISOString();
@@ -94,8 +97,9 @@ export const printingRoutes = (ctx: AppContext) => ({
       return templateOut(getTemplate(ctx, id));
     },
   }),
+  /** Update a print template */
   "PUT /api/print/templates/{id}": route({
-    perm: "printing:admin", summary: "Update a print template", params: idParams, body: templateBody, response: S.template,
+    perm: "printing:admin", params: idParams, body: templateBody, response: S.template,
     handler: ({ params, body, user }) => {
       getTemplate(ctx, params.id);
       ctx.db.tx(() => {
@@ -107,8 +111,9 @@ export const printingRoutes = (ctx: AppContext) => ({
       return templateOut(getTemplate(ctx, params.id));
     },
   }),
+  /** Delete a print template */
   "DELETE /api/print/templates/{id}": route({
-    perm: "printing:admin", summary: "Delete a print template", params: idParams, response: okResponse,
+    perm: "printing:admin", params: idParams, response: okResponse,
     handler: ({ params, user }) => {
       getTemplate(ctx, params.id);
       ctx.db.run("DELETE FROM print_templates WHERE id = ?", params.id);
@@ -118,14 +123,16 @@ export const printingRoutes = (ctx: AppContext) => ({
   }),
 
   // ---- printers ----
+  /** List printers */
   "GET /api/print/printers": route({
-    perm: "printing:use", summary: "List printers", response: S.printersResponse,
+    perm: "printing:use", response: S.printersResponse,
     handler: () => ({
       printers: ctx.db.all<PrinterRow>("SELECT * FROM printers ORDER BY created_at").map(printerOut),
     }),
   }),
+  /** Create a printer */
   "POST /api/print/printers": route({
-    perm: "printing:admin", summary: "Create a printer", body: printerBody, status: 201, response: S.printer,
+    perm: "printing:admin", body: printerBody, status: 201, response: S.printer,
     handler: ({ body, user }) => {
       const id = randomUUID();
       ctx.db.tx(() => {
@@ -138,8 +145,9 @@ export const printingRoutes = (ctx: AppContext) => ({
       return printerOut(pickPrinter(ctx, id));
     },
   }),
+  /** Update a printer */
   "PUT /api/print/printers/{id}": route({
-    perm: "printing:admin", summary: "Update a printer", params: idParams, body: printerBody, response: S.printer,
+    perm: "printing:admin", params: idParams, body: printerBody, response: S.printer,
     handler: ({ params, body, user }) => {
       pickPrinter(ctx, params.id);
       ctx.db.tx(() => {
@@ -152,8 +160,9 @@ export const printingRoutes = (ctx: AppContext) => ({
       return printerOut(pickPrinter(ctx, params.id));
     },
   }),
+  /** Delete a printer */
   "DELETE /api/print/printers/{id}": route({
-    perm: "printing:admin", summary: "Delete a printer", params: idParams, response: okResponse,
+    perm: "printing:admin", params: idParams, response: okResponse,
     handler: ({ params, user }) => {
       pickPrinter(ctx, params.id);
       ctx.db.run("DELETE FROM printers WHERE id = ?", params.id);
@@ -163,8 +172,9 @@ export const printingRoutes = (ctx: AppContext) => ({
   }),
 
   // ---- preview ----
+  /** Render a template for an order or batch without printing */
   "POST /api/print/preview": route({
-    perm: "printing:use", summary: "Render a template for an order or batch without printing", body: previewBody, response: S.previewResponse,
+    perm: "printing:use", body: previewBody, response: S.previewResponse,
     handler: ({ body, user }) => {
       const { template } = resolveTemplate(ctx, body.kind, body.templateId, body.template);
       const data = buildData(ctx, body.kind, body.entityId);
@@ -175,8 +185,9 @@ export const printingRoutes = (ctx: AppContext) => ({
   }),
 
   // ---- jobs ----
+  /** Render and print a ticket */
   "POST /api/print/jobs": route({
-    perm: "printing:use", summary: "Render and print a ticket", body: jobBody, status: 201, response: S.jobCreated,
+    perm: "printing:use", body: jobBody, status: 201, response: S.jobCreated,
     handler: async ({ body, user }) => {
       const { id: templateId, template } = resolveTemplate(ctx, body.kind, body.templateId);
       const printer = pickPrinter(ctx, body.printerId);
@@ -188,31 +199,35 @@ export const printingRoutes = (ctx: AppContext) => ({
       });
     },
   }),
+  /** List recent print jobs */
   "GET /api/print/jobs": route({
-    perm: "printing:use", summary: "List recent print jobs", query: jobsQuery, response: S.jobsResponse,
+    perm: "printing:use", query: jobsQuery, response: S.jobsResponse,
     handler: ({ query }) => {
       const limit = Math.min(Math.max(Number(query.limit ?? 50) || 50, 1), 200);
       return { jobs: ctx.db.all<JobRow>("SELECT * FROM print_jobs ORDER BY created_at DESC, rowid DESC LIMIT ?", limit).map(jobMeta) };
     },
   }),
+  /** Get a print job with its preview */
   "GET /api/print/jobs/{id}": route({
-    perm: "printing:use", summary: "Get a print job with its preview", params: idParams, response: S.jobDetail,
+    perm: "printing:use", params: idParams, response: S.jobDetail,
     handler: ({ params, user }) => {
       const j = getJob(ctx, params.id);
       ctx.audit.record({ userId: user.id, action: "print.job.view", entity: "print_job", entityId: j.id });
       return { ...jobMeta(j), ...jobPreview(ctx, j) };
     },
   }),
+  /** Download the ESC/POS bytes (Bluetooth client) */
   "GET /api/print/jobs/{id}/bytes": route({
-    perm: "printing:use", summary: "Download the ESC/POS bytes (Bluetooth client)", params: idParams,
+    perm: "printing:use", params: idParams,
     handler: ({ params, user }) => {
       const j = getJob(ctx, params.id);
       ctx.audit.record({ userId: user.id, action: "print.job.bytes", entity: "print_job", entityId: j.id });
       return new Response(new Uint8Array(jobPayload(ctx, j)), { headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } });
     },
   }),
+  /** Client confirms a queued job was printed or failed */
   "POST /api/print/jobs/{id}/ack": route({
-    perm: "printing:use", summary: "Client confirms a queued job was printed or failed",
+    perm: "printing:use",
     params: idParams, body: z.object({ ok: z.boolean() }), response: S.jobAckResponse,
     handler: ({ params, body, user }) => {
       const j = getJob(ctx, params.id);
@@ -223,8 +238,9 @@ export const printingRoutes = (ctx: AppContext) => ({
       return { id: j.id, status };
     },
   }),
+  /** Print a job again from its stored bytes */
   "POST /api/print/jobs/{id}/reprint": route({
-    perm: "printing:use", summary: "Print a job again from its stored bytes",
+    perm: "printing:use",
     params: idParams, body: z.object({ printerId: z.string().optional() }), status: 201, response: S.jobCreated,
     handler: async ({ params, body, user }) => {
       const j = getJob(ctx, params.id);

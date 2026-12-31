@@ -4,10 +4,8 @@ import { call, http } from "../../../ui/api/client";
 import { Badge, DataTable } from "../../../ui/components";
 import type { Column } from "../../../ui/components";
 import { fmtDate } from "../../../ui/lib/format";
-import type { components } from "../../../ui/api/types";
+import type { PrintJob } from "../schemas.ts";
 import { kindLabel } from "./kinds";
-
-type PrintJob = components["schemas"]["PrintJob"];
 
 export default function JobsTab() {
   const navigate = useNavigate();

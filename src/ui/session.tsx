@@ -4,7 +4,7 @@ import { call, http, onUnauthorized } from "./api/client";
 import type { Json } from "./api/types";
 import { toast } from "./toast";
 
-export type Me = Json<"/api/auth/me", "get">;
+export type Me = Json<"GET /api/auth/me">;
 
 export interface Session {
   /** "loading" until the first /auth/me answers; then "anonymous" (login page) or "ready". */

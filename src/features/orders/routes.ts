@@ -75,13 +75,15 @@ function customerIdsForQuery(ctx: AppContext, q: string): string[] {
 }
 
 export const ordersRoutes = (ctx: AppContext) => ({
+  /** Product catalogue */
   "GET /api/catalog": route({
-    perm: "session", summary: "Product catalogue", response: S.catalogResponse,
+    perm: "session", response: S.catalogResponse,
     handler: () => ({ products: CATALOG }),
   }),
 
+  /** List orders */
   "GET /api/orders": route({
-    perm: "orders:read", summary: "List orders", response: S.ordersResponse,
+    perm: "orders:read", response: S.ordersResponse,
     query: z.object({
       status: z.string().optional(), payment: z.string().optional(), fulfilment: z.string().optional(),
       q: z.string().trim().max(200).optional(), limit: z.string().optional(), offset: z.string().optional(),
@@ -122,8 +124,9 @@ export const ordersRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Pull recent orders from the payment provider */
   "POST /api/orders/sync": route({
-    perm: "orders:write", summary: "Pull recent orders from the payment provider", response: S.syncResponse,
+    perm: "orders:write", response: S.syncResponse,
     handler: async ({ user }) => {
       const list = await ctx.providers.payments.listRecentOrders();
       let created = 0, updated = 0;
@@ -137,8 +140,9 @@ export const ordersRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Order detail */
   "GET /api/orders/{id}": route({
-    perm: "orders:read", summary: "Order detail", params: id, response: S.orderDetailResponse,
+    perm: "orders:read", params: id, response: S.orderDetailResponse,
     handler: ({ user, params }) => {
       const o = getOrderForRender(ctx, params.id);
       if (!o) throw notFound("Order not found");
@@ -147,8 +151,9 @@ export const ordersRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Create a manual order (draft invoice) */
   "POST /api/orders": route({
-    perm: "orders:write", summary: "Create a manual order (draft invoice)",
+    perm: "orders:write",
     body: manualOrderBody, status: 201, response: S.createOrderResponse,
     handler: async ({ user, body }) => {
       const res = await createManualOrder(ctx, body, user.id);
@@ -156,21 +161,24 @@ export const ordersRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Finalise a draft invoice */
   "POST /api/orders/{id}/finalize": route({
-    perm: "orders:write", summary: "Finalise a draft invoice", params: id, response: S.finalizeResponse,
+    perm: "orders:write", params: id, response: S.finalizeResponse,
     handler: async ({ user, params }) => finalizeOrder(ctx, params.id, user.id),
   }),
 
+  /** Mark an unpaid invoice paid out-of-band */
   "POST /api/orders/{id}/mark-paid": route({
-    perm: "orders:pay", summary: "Mark an unpaid invoice paid out-of-band", params: id, response: okResponse,
+    perm: "orders:pay", params: id, response: okResponse,
     handler: async ({ user, params }) => {
       await markOrderPaid(ctx, params.id, user.id);
       return { ok: true };
     },
   }),
 
+  /** Change fulfilment, address or notes */
   "PATCH /api/orders/{id}": route({
-    perm: "orders:write", summary: "Change fulfilment, address or notes", params: id, response: okResponse,
+    perm: "orders:write", params: id, response: okResponse,
     body: z.object({
       fulfilment: z.enum(["pickup", "delivery"]).optional(),
       address: z.string().max(500).nullable().optional(),
@@ -204,8 +212,9 @@ export const ordersRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Move an order through its lifecycle */
   "POST /api/orders/{id}/status": route({
-    perm: "orders:read", summary: "Move an order through its lifecycle", params: id, response: S.statusChangeResponse,
+    perm: "orders:read", params: id, response: S.statusChangeResponse,
     body: z.object({ status: z.enum(["packing", "ready", "completed", "cancelled"]) }),
     handler: async ({ user, params, body }) => {
       const need = body.status === "completed" ? "orders:complete" : body.status === "cancelled" ? "orders:write" : null;
@@ -216,8 +225,9 @@ export const ordersRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Search customers */
   "GET /api/customers": route({
-    perm: "orders:read", summary: "Search customers", response: S.customersResponse,
+    perm: "orders:read", response: S.customersResponse,
     query: z.object({ q: z.string().trim().max(200).optional(), limit: z.string().optional(), offset: z.string().optional() }),
     handler: ({ user, query }) => {
       const { limit, offset } = pageParams(query);
@@ -230,8 +240,9 @@ export const ordersRoutes = (ctx: AppContext) => ({
     },
   }),
 
+  /** Customer with order history */
   "GET /api/customers/{id}": route({
-    perm: "orders:read", summary: "Customer with order history", params: id, response: S.customerDetailResponse,
+    perm: "orders:read", params: id, response: S.customerDetailResponse,
     handler: ({ user, params }) => {
       const c = getCustomerContact(ctx, params.id);
       if (!c) throw notFound("Customer not found");
@@ -246,8 +257,9 @@ export const ordersRoutes = (ctx: AppContext) => ({
 
 /** Mounted outside production only. */
 export const ordersDevRoutes = (ctx: AppContext) => ({
+  /** DEV: deliver a signed Stripe checkout webhook */
   "POST /api/dev/orders/simulate-checkout": route({
-    perm: "orders:write", summary: "DEV: deliver a signed Stripe checkout webhook", response: S.simulateCheckoutResponse,
+    perm: "orders:write", response: S.simulateCheckoutResponse,
     body: z.object({
       name: z.string().optional(), email: z.string().optional(), phone: z.string().optional(),
       fulfilment: z.enum(["pickup", "delivery"]).optional(), address: z.string().optional(),

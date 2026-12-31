@@ -7,10 +7,10 @@ export const roleName = z.enum(["owner", "manager", "staff", "packer"]);
 export const user = z.object({
   id: z.string(), email: z.string(), name: z.string(), role: roleName,
   active: z.boolean(), totpEnabled: z.boolean(), createdAt: isoDateTime, lastLoginAt: isoDateTime.nullable(),
-}).meta({ id: "User" });
+});
 
 /** The brief identity embedded in login and /auth/me. */
-export const sessionUser = z.object({ id: z.string(), email: z.string(), name: z.string(), role: roleName }).meta({ id: "SessionUser" });
+export const sessionUser = z.object({ id: z.string(), email: z.string(), name: z.string(), role: roleName });
 
 export const loginResponse = z.object({ token: z.string(), restricted: z.boolean(), user: sessionUser });
 
@@ -34,8 +34,13 @@ export const usersResponse = z.object({ users: z.array(user) });
 export const auditEntry = z.object({
   seq: z.number().int(), ts: isoDateTime, user_id: z.string().nullable(), action: z.string(),
   entity: z.string().nullable(), entity_id: z.string().nullable(), detail: z.string().nullable(),
-}).meta({ id: "AuditEntry" });
+});
 
 export const auditResponse = z.object({ entries: z.array(auditEntry) });
 
 export const auditVerifyResponse = z.object({ ok: z.boolean(), checked: z.number().int(), brokenAt: z.number().int().optional() });
+
+// ---- types used by the UI ----
+
+export type User = z.output<typeof user>;
+export type AuditEntry = z.output<typeof auditEntry>;

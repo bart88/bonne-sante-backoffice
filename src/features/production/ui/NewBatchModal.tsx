@@ -1,12 +1,10 @@
 import { createSignal, For } from "solid-js";
 import { call, errorMessage, http } from "../../../ui/api/client";
-import type { components } from "../../../ui/api/types";
+import type { CatalogProduct } from "../../orders/schemas.ts";
 import { Field } from "../../../ui/components";
 import { Modal } from "../../../ui/Modal";
 import { toast } from "../../../ui/toast";
 import { isoDay } from "./batch-status";
-
-type CatalogProduct = components["schemas"]["CatalogProduct"];
 
 const suggestBestBefore = (products: readonly CatalogProduct[], slug: string, madeOn: string): string => {
   const p = products.find((x) => x.slug === slug);

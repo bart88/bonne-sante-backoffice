@@ -1,12 +1,9 @@
 import { createSignal, Show } from "solid-js";
 import { call, http } from "../../../ui/api/client";
-import type { components } from "../../../ui/api/types";
+import type { Fulfilment, OrderDetail } from "../schemas.ts";
 import { Field } from "../../../ui/components";
 import { Modal } from "../../../ui/Modal";
 import { attempt, toast } from "../../../ui/toast";
-
-type OrderDetail = components["schemas"]["OrderDetail"];
-type Fulfilment = components["schemas"]["Fulfilment"];
 
 const asFulfilment = (v: string): Fulfilment => (v === "delivery" ? "delivery" : "pickup");
 

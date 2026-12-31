@@ -6,9 +6,7 @@ import { Badge, DataTable, PageHead } from "../../../ui/components";
 import type { Column } from "../../../ui/components";
 import { attempt } from "../../../ui/toast";
 import { debounce, fmtDate, money } from "../../../ui/lib/format";
-import type { components } from "../../../ui/api/types";
-
-type OrderSummary = components["schemas"]["OrderSummary"];
+import type { OrderSummary } from "../schemas.ts";
 
 const STATUSES = ["new", "packing", "ready", "completed", "cancelled"];
 const PAGE = 50;
