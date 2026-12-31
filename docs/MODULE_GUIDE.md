@@ -6,7 +6,7 @@ Stack: Node 26 (type stripping, no build step), Hono, Zod, `node:sqlite`, `node:
 
 ## Rules every module follows
 
-1. **Imports use the `.ts` extension** (`import { x } from "../../http.ts"`) and `import type` for types. No enums, no constructor parameter properties (erasable syntax only). `npx tsc --noEmit` must stay clean.
+1. **Imports use the `.ts` extension** (`import { x } from "../../http.ts"`) and `import type` for types. No enums, no constructor parameter properties (erasable syntax only). `pnpm exec tsc --noEmit` must stay clean.
 2. **Routes** are declared with `r.add({ method, path, perm, summary, params?, query?, body?, response?, status?, handler })` from `src/http.ts`. Paths are relative to `/api`. `perm` is a permission string (see `src/roles.ts`), `"session"` (any logged-in user) or `null` (public; only for webhooks/health). Throw `HttpError` helpers (`notFound`, `conflict`, `badRequest`, `forbidden`) for expected errors. Handlers return plain objects (JSON) or a `Response`. Zod validates input; validation errors become 400 automatically.
 3. **Personal data is encrypted per field** using `ctx.crypto`:
    - `ctx.crypto.encrypt(value, "table.column.<rowId>")` / `decrypt(envelope, sameAad)`. The AAD must be exactly `table.column.rowId` so ciphertext cannot be moved between rows. Generate the row id (`randomUUID()`) **before** inserting.

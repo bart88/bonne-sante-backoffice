@@ -20,7 +20,7 @@ import type { App, AppContext, AppEnv, Module } from "./types.ts";
 import { ZodError } from "zod";
 import { randomUUID } from "node:crypto";
 
-// The built web client (npm run web:build). Override with WEB_DIR.
+// The built web client (pnpm web:build). Override with WEB_DIR.
 const PUBLIC_DIR = resolve(process.env.WEB_DIR ?? fileURLToPath(new URL("../web/dist", import.meta.url)));
 
 const MIME: Record<string, string> = {

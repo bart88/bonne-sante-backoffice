@@ -39,7 +39,7 @@ Removing a module is the reverse. Tables stay in the file until you drop them de
 
 ## Clients
 
-The API is the product. `GET /api/openapi.json` describes every route, so typed clients for iOS, Android or other tools can be generated from it. The web client (`web/`) is a TypeScript single-page app built with SolidJS 2.0 and Vite. Its API types are generated from that OpenAPI document (`npm run api-types`), so a change to a route's zod schema is a compile error in the UI. It ships no third-party scripts and builds to static files that this server serves; see `web/CONVENTIONS.md`. Native apps authenticate with the Bearer token returned by `/api/auth/login`.
+The API is the product. `GET /api/openapi.json` describes every route, so typed clients for iOS, Android or other tools can be generated from it. The web client (`web/`) is a TypeScript single-page app built with SolidJS 2.0 and Vite. Its API types are generated from that OpenAPI document (`pnpm api-types`), so a change to a route's zod schema is a compile error in the UI. It ships no third-party scripts and builds to static files that this server serves; see `web/CONVENTIONS.md`. Native apps authenticate with the Bearer token returned by `/api/auth/login`.
 
 ## Data model (core tables)
 

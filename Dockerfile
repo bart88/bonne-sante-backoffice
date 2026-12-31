@@ -1,16 +1,23 @@
 # Node 26 LTS, pinned. Bump deliberately.
 ARG NODE_VERSION=26.15.1
+ARG PNPM_VERSION=10.27.0
 FROM node:${NODE_VERSION}-alpine AS deps
+ARG PNPM_VERSION
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# Node's image ships npm, not pnpm. Use it only to bootstrap the pinned pnpm.
+RUN npm install --global pnpm@${PNPM_VERSION}
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile --prod
 
 FROM node:${NODE_VERSION}-alpine AS web
+ARG PNPM_VERSION
 WORKDIR /app/web
-COPY web/package.json web/package-lock.json web/.npmrc ./
-RUN npm ci
+# Node's image ships npm, not pnpm. Use it only to bootstrap the pinned pnpm.
+RUN npm install --global pnpm@${PNPM_VERSION}
+COPY web/package.json web/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY web ./
-RUN npm run build
+RUN pnpm build
 
 FROM node:${NODE_VERSION}-alpine
 ENV NODE_ENV=production DATA_DIR=/data HOST=0.0.0.0 PORT=8787

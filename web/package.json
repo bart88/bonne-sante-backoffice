@@ -3,14 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.27.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "api-types": "npm --prefix .. run api-types"
+    "api-types": "pnpm --dir .. run api-types"
   },
   "engines": {
-    "node": ">=26.15.1 <27"
+    "node": ">=26.15.1 <27",
+    "pnpm": ">=10"
   },
   "dependencies": {
     "@solidjs/router": "^2.0.1",

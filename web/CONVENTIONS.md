@@ -7,13 +7,13 @@ Read `node_modules/solid-js/CHEATSHEET.md` before writing any component: **Solid
 - `src/pages/<id>/index.ts` exports `nav` (sidebar entry or `null`) and `routes` (absolute paths). Components are `lazy()` default exports in the same folder. The shell discovers folders with `import.meta.glob`.
 - `src/ui/` shared components (`Modal`, `confirmDialog`, `Badge`, `DataTable`, `Field`, `PageHead`, `Tabs`, `toast`/`attempt`). `src/lib/format.ts`: `money`, `fmtDate`, `debounce`, `download`.
 - `src/api/client.ts`: `http` (typed openapi-fetch client), `call()` (unwraps or throws `ApiError`), `errorMessage`, `fetchBytes`. `src/api/types.ts`: `Json<path, method, status>`, `Body<path, method>`, `components`.
-- `src/api/schema.d.ts` is GENERATED (`npm run api-types` at the repo root) from the server's zod schemas. Never edit it. If a type is missing or wrong, the server's schema is wrong: report it, do not cast around it.
+- `src/api/schema.d.ts` is GENERATED (`pnpm api-types` at the repo root) from the server's zod schemas. Never edit it. If a type is missing or wrong, the server's schema is wrong: report it, do not cast around it.
 - Page-specific CSS goes in `src/pages/<id>/<id>.css`, imported from the component. Reuse existing classes in `src/styles/app.css` first (`.card .tablewrap .filters .pagehead .badge .field .err .muted .small .empty .grid2 .ticket .chat .convlist .thread .msg .composer` etc.). Do not edit shared files.
 
 ## Rules
 1. Strict CSP: no inline event attributes, no `style=` attributes or `style={{}}` props (use classes), no `innerHTML`, no `dangerouslySetInnerHTML`/`innerHTML=` props, no `eval`. Personal data is rendered only as text.
 2. Never destructure props. Read `props.x` in JSX/memos/effects. Pass values (`value={count()}`) not accessors.
-3. Types: no `any`, no `as` casts to silence the compiler, no `@ts-ignore`. API shapes come from the generated types. `npx tsc --noEmit` in `web/` must pass.
+3. Types: no `any`, no `as` casts to silence the compiler, no `@ts-ignore`. API shapes come from the generated types. `pnpm exec tsc --noEmit` in `web/` must pass.
 4. Money is integer cents; display with `money()`. Dates are ISO strings; display with `fmtDate()`.
 5. Permissions: hide actions with `useSession().can("orders:write")`; the server enforces regardless.
 6. Errors from mutations: `await attempt(() => call(...), "Saved")` shows a toast. Page-load errors bubble to the shell's `<Errored>`.

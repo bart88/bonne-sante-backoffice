@@ -3,8 +3,8 @@
 ## Run it
 
 ```bash
-npm run keygen                 # copy both lines into your secret manager / .env
-NODE_ENV=production npm start  # needs BACKOFFICE_MASTER_KEY and BACKOFFICE_STATIC_KEY
+pnpm keygen                    # copy both lines into your secret manager / .env
+NODE_ENV=production pnpm start # needs BACKOFFICE_MASTER_KEY and BACKOFFICE_STATIC_KEY
 node scripts/create-user.ts --email owner@example.com --name "Owner" --role owner
 ```
 
@@ -23,7 +23,7 @@ All run the same Docker image (`Dockerfile`, Node 26.15.1). Prices change: check
 ## Backups
 
 ```bash
-BACKUP_DIR=/path npm run backup -- --keep 14     # encrypted snapshot, safe while the server runs
+BACKUP_DIR=/path pnpm backup -- --keep 14        # encrypted snapshot, safe while the server runs
 node scripts/restore.ts backups/backup-....db.enc --to /data/backoffice.db --force   # stop the server first
 ```
 
@@ -35,7 +35,7 @@ See the header of `scripts/rotate-key.ts`: back up, create a new master key, set
 
 ## Upgrades
 
-Pull, `npm ci`, restart. Migrations run on boot and are recorded in `schema_migrations`. Take a backup first.
+Pull, `pnpm install --frozen-lockfile`, restart. Migrations run on boot and are recorded in `schema_migrations`. Take a backup first.
 
 ## Access control
 

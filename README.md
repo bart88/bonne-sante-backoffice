@@ -13,37 +13,37 @@ A small, modular, encrypted back office for the Bonne Santé storefront.
 
 ## Quick start
 
-Requires Node 26 LTS (pinned in `package.json` via Volta).
+Requires Node 26 LTS and pnpm 10 (both pinned in `package.json` via Volta).
 
 ```bash
-npm install
-npm --prefix web install && npm run web:build      # the web client (SolidJS + TypeScript + Vite)
+pnpm install
+pnpm --dir web install && pnpm web:build      # the web client (SolidJS + TypeScript + Vite)
 node scripts/create-user.ts --email you@example.com --name "You" --role owner   # prints a one-time password
-npm run dev            # http://127.0.0.1:8787
+pnpm dev            # http://127.0.0.1:8787
 ```
 
 Or load demo data (a dev owner, sample orders, batches and a Messenger chat; credentials are written to `.dev-credentials`):
 
 ```bash
-npm run seed
+pnpm seed
 ```
 
-In development the keys are generated into `.data/` (git-ignored). In production they must come from the environment: run `npm run keygen`.
+In development the keys are generated into `.data/` (git-ignored). In production they must come from the environment: run `pnpm keygen`.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `npm start` / `npm run dev` | run the server |
-| `npm test` | all tests (`node:test`) |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run seed` | demo data (dev only) |
-| `npm run backup` / `npm run restore` | encrypted snapshots, see [docs/OPERATIONS.md](docs/OPERATIONS.md) |
-| `npm run keygen` | generate the two secret keys |
-| `npm run web:build` | build the web client into `web/dist` (served by the server) |
-| `npm run web:dev` | web client with hot reload on :5173, proxying the API on :8787 |
-| `npm run web:typecheck` | typecheck the web client |
-| `npm run api-types` | regenerate `web/src/api/schema.d.ts` from the server's zod schemas |
+| `pnpm start` / `pnpm dev` | run the server |
+| `pnpm test` | all tests (`node:test`) |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm seed` | demo data (dev only) |
+| `pnpm backup` / `pnpm restore` | encrypted snapshots, see [docs/OPERATIONS.md](docs/OPERATIONS.md) |
+| `pnpm keygen` | generate the two secret keys |
+| `pnpm web:build` | build the web client into `web/dist` (served by the server) |
+| `pnpm web:dev` | web client with hot reload on :5173, proxying the API on :8787 |
+| `pnpm web:typecheck` | typecheck the web client |
+| `pnpm api-types` | regenerate `web/src/api/schema.d.ts` from the server's zod schemas (install `tools/api-types` first) |
 
 ## Docs
 

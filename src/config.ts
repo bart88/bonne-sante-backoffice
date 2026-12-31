@@ -29,7 +29,7 @@ export interface Config {
 function b64Key(name: string, value: string): Buffer {
   const buf = Buffer.from(value, "base64");
   if (buf.length !== 32) {
-    throw new Error(`${name} must be 32 bytes, base64 encoded (got ${buf.length} bytes). Run: npm run keygen`);
+    throw new Error(`${name} must be 32 bytes, base64 encoded (got ${buf.length} bytes). Run: pnpm keygen`);
   }
   return buf;
 }
@@ -53,7 +53,7 @@ export function loadConfig(
     if (env.BACKOFFICE_MASTER_KEY) {
       masterKey = b64Key("BACKOFFICE_MASTER_KEY", env.BACKOFFICE_MASTER_KEY);
     } else if (nodeEnv === "production") {
-      throw new Error("BACKOFFICE_MASTER_KEY is required in production (run: npm run keygen)");
+      throw new Error("BACKOFFICE_MASTER_KEY is required in production (run: pnpm keygen)");
     } else if (isMemory) {
       masterKey = randomBytes(32);
     } else {
@@ -67,7 +67,7 @@ export function loadConfig(
   let staticKey = overrides.staticKey ?? null;
   if (!staticKey) {
     if (env.BACKOFFICE_STATIC_KEY) staticKey = b64Key("BACKOFFICE_STATIC_KEY", env.BACKOFFICE_STATIC_KEY);
-    else if (nodeEnv === "production") throw new Error("BACKOFFICE_STATIC_KEY is required in production (run: npm run keygen)");
+    else if (nodeEnv === "production") throw new Error("BACKOFFICE_STATIC_KEY is required in production (run: pnpm keygen)");
   }
 
   if (!staticKey && !isMemory && nodeEnv !== "production") {

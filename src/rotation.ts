@@ -28,7 +28,7 @@ export function rotateAll(ctx: AppContext, modules: Module[]): { rewrapped: numb
   return { rewrapped, remaining };
 }
 
-/** Decrypts every encrypted value (used by tests and by `npm run verify-encryption`). Throws on the first failure. */
+/** Decrypts every encrypted value (used by tests and by `pnpm verify-encryption`). Throws on the first failure. */
 export function verifyAllDecrypt(ctx: AppContext, modules: Module[]): number {
   let n = 0;
   for (const m of modules) {

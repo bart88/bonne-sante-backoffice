@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Modular, encrypted back office for Bonne Sant\u00e9: orders, production batches, ticket printing, Messenger.",
+  "description": "Modular, encrypted back office for Bonne Santé: orders, production batches, ticket printing, Messenger.",
+  "packageManager": "pnpm@10.27.0",
   "engines": {
-    "node": ">=26.15.1 <27"
+    "node": ">=26.15.1 <27",
+    "pnpm": ">=10"
   },
   "scripts": {
     "start": "node src/server.ts",
@@ -16,9 +18,9 @@
     "backup": "node scripts/backup.ts",
     "restore": "node scripts/restore.ts",
     "keygen": "node scripts/keygen.ts",
-    "web:dev": "npm --prefix web run dev",
-    "web:build": "npm --prefix web run build",
-    "web:typecheck": "npm --prefix web run typecheck",
+    "web:dev": "pnpm --dir web run dev",
+    "web:build": "pnpm --dir web run build",
+    "web:typecheck": "pnpm --dir web run typecheck",
     "api-types": "node scripts/gen-api-types.ts"
   },
   "dependencies": {
@@ -31,6 +33,7 @@
     "typescript": "^7.1.2"
   },
   "volta": {
-    "node": "26.15.1"
+    "node": "26.15.1",
+    "pnpm": "10.27.0"
   }
 }
