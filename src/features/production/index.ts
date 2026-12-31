@@ -1,5 +1,5 @@
 import type { Module } from "../../types.ts";
-import { registerProductionRoutes } from "./routes.ts";
+import { productionRoutes } from "./routes.ts";
 
 /** SCHEMA IS A CONTRACT: printing reads these tables. */
 export const productionMigrations = [
@@ -38,5 +38,5 @@ export const productionModule: Module = {
   name: "production",
   permissions: ["production:read", "production:write"],
   migrations: productionMigrations,
-  routes: registerProductionRoutes,
+  routes: productionRoutes,
 };

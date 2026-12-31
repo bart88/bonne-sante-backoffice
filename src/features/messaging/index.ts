@@ -1,6 +1,6 @@
 import type { Module } from "../../types.ts";
 import { messagingMigrations } from "./migrations.ts";
-import { registerHooks, registerRoutes } from "./routes.ts";
+import { messagingDevRoutes, messagingRoutes, registerHooks } from "./routes.ts";
 import { purgeOldMessages } from "./inbound.ts";
 
 export { purgeOldMessages } from "./inbound.ts";
@@ -16,7 +16,8 @@ export const messagingModule: Module = {
     { table: "messages", column: "body_enc" },
     { table: "messages", column: "buttons_enc" },
   ],
-  routes: registerRoutes,
+  routes: messagingRoutes,
+  devRoutes: messagingDevRoutes,
   hooks: registerHooks,
   init(ctx) {
     const days = Number(process.env.MESSAGE_RETENTION_DAYS) > 0 ? Number(process.env.MESSAGE_RETENTION_DAYS) : 365;

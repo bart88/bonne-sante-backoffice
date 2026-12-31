@@ -3,8 +3,7 @@ import { z } from "zod";
 import type { App, AppContext } from "../../types.ts";
 import type { ExternalOrder } from "../../providers/types.ts";
 import { CATALOG } from "../../catalog.ts";
-import { badRequest, conflict, forbidden, notFound, pageParams } from "../../http.ts";
-import type { Router } from "../../http.ts";
+import { badRequest, conflict, forbidden, notFound, pageParams, route } from "../../http.ts";
 import { can } from "../../roles.ts";
 import { okResponse } from "../common-schemas.ts";
 import * as S from "./schemas.ts";
@@ -75,14 +74,14 @@ function customerIdsForQuery(ctx: AppContext, q: string): string[] {
   return [...ids];
 }
 
-export function registerOrderRoutes(ctx: AppContext, r: Router) {
-  r.add({
-    method: "get", path: "/catalog", perm: "session", summary: "Product catalogue", response: S.catalogResponse,
+export const ordersRoutes = (ctx: AppContext) => ({
+  "GET /api/catalog": route({
+    perm: "session", summary: "Product catalogue", response: S.catalogResponse,
     handler: () => ({ products: CATALOG }),
-  });
+  }),
 
-  r.add({
-    method: "get", path: "/orders", perm: "orders:read", summary: "List orders", response: S.ordersResponse,
+  "GET /api/orders": route({
+    perm: "orders:read", summary: "List orders", response: S.ordersResponse,
     query: z.object({
       status: z.string().optional(), payment: z.string().optional(), fulfilment: z.string().optional(),
       q: z.string().trim().max(200).optional(), limit: z.string().optional(), offset: z.string().optional(),
@@ -121,10 +120,10 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
         })),
       };
     },
-  });
+  }),
 
-  r.add({
-    method: "post", path: "/orders/sync", perm: "orders:write", summary: "Pull recent orders from the payment provider", response: S.syncResponse,
+  "POST /api/orders/sync": route({
+    perm: "orders:write", summary: "Pull recent orders from the payment provider", response: S.syncResponse,
     handler: async ({ user }) => {
       const list = await ctx.providers.payments.listRecentOrders();
       let created = 0, updated = 0;
@@ -136,42 +135,42 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
       ctx.audit.record({ userId: user.id, action: "order.sync", entity: "order", detail: { created, updated } });
       return { created, updated, total: list.length };
     },
-  });
+  }),
 
-  r.add({
-    method: "get", path: "/orders/:id", perm: "orders:read", summary: "Order detail", params: id, response: S.orderDetailResponse,
+  "GET /api/orders/{id}": route({
+    perm: "orders:read", summary: "Order detail", params: id, response: S.orderDetailResponse,
     handler: ({ user, params }) => {
       const o = getOrderForRender(ctx, params.id);
       if (!o) throw notFound("Order not found");
       ctx.audit.record({ userId: user.id, action: "order.view", entity: "order", entityId: o.id });
       return { order: o, unpackedLines: unpackedLines(ctx, o.id) };
     },
-  });
+  }),
 
-  r.add({
-    method: "post", path: "/orders", perm: "orders:write", summary: "Create a manual order (draft invoice)",
+  "POST /api/orders": route({
+    perm: "orders:write", summary: "Create a manual order (draft invoice)",
     body: manualOrderBody, status: 201, response: S.createOrderResponse,
     handler: async ({ user, body }) => {
       const res = await createManualOrder(ctx, body, user.id);
       return { orderId: res.orderId, number: res.number, label: orderLabel(res.number), deliveryFee: deliveryFeeFor(body.fulfilment === "delivery" ? body.address : null) };
     },
-  });
+  }),
 
-  r.add({
-    method: "post", path: "/orders/:id/finalize", perm: "orders:write", summary: "Finalise a draft invoice", params: id, response: S.finalizeResponse,
+  "POST /api/orders/{id}/finalize": route({
+    perm: "orders:write", summary: "Finalise a draft invoice", params: id, response: S.finalizeResponse,
     handler: async ({ user, params }) => finalizeOrder(ctx, params.id, user.id),
-  });
+  }),
 
-  r.add({
-    method: "post", path: "/orders/:id/mark-paid", perm: "orders:pay", summary: "Mark an unpaid invoice paid out-of-band", params: id, response: okResponse,
+  "POST /api/orders/{id}/mark-paid": route({
+    perm: "orders:pay", summary: "Mark an unpaid invoice paid out-of-band", params: id, response: okResponse,
     handler: async ({ user, params }) => {
       await markOrderPaid(ctx, params.id, user.id);
       return { ok: true };
     },
-  });
+  }),
 
-  r.add({
-    method: "patch", path: "/orders/:id", perm: "orders:write", summary: "Change fulfilment, address or notes", params: id, response: okResponse,
+  "PATCH /api/orders/{id}": route({
+    perm: "orders:write", summary: "Change fulfilment, address or notes", params: id, response: okResponse,
     body: z.object({
       fulfilment: z.enum(["pickup", "delivery"]).optional(),
       address: z.string().max(500).nullable().optional(),
@@ -203,10 +202,10 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
       ctx.audit.record({ userId: user.id, action: "order.update", entity: "order", entityId: o.id, detail: { fields: Object.keys(body) } });
       return { ok: true };
     },
-  });
+  }),
 
-  r.add({
-    method: "post", path: "/orders/:id/status", perm: "orders:read", summary: "Move an order through its lifecycle", params: id, response: S.statusChangeResponse,
+  "POST /api/orders/{id}/status": route({
+    perm: "orders:read", summary: "Move an order through its lifecycle", params: id, response: S.statusChangeResponse,
     body: z.object({ status: z.enum(["packing", "ready", "completed", "cancelled"]) }),
     handler: async ({ user, params, body }) => {
       const need = body.status === "completed" ? "orders:complete" : body.status === "cancelled" ? "orders:write" : null;
@@ -215,10 +214,10 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
       const res = await setOrderStatus(ctx, params.id, body.status, user.id);
       return { ok: true, status: res.to, unpackedLines: res.unpackedLines };
     },
-  });
+  }),
 
-  r.add({
-    method: "get", path: "/customers", perm: "orders:read", summary: "Search customers", response: S.customersResponse,
+  "GET /api/customers": route({
+    perm: "orders:read", summary: "Search customers", response: S.customersResponse,
     query: z.object({ q: z.string().trim().max(200).optional(), limit: z.string().optional(), offset: z.string().optional() }),
     handler: ({ user, query }) => {
       const { limit, offset } = pageParams(query);
@@ -229,10 +228,10 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
       ctx.audit.record({ userId: user.id, action: "customer.list", entity: "customer", detail: { count: customers.length } });
       return { customers };
     },
-  });
+  }),
 
-  r.add({
-    method: "get", path: "/customers/:id", perm: "orders:read", summary: "Customer with order history", params: id, response: S.customerDetailResponse,
+  "GET /api/customers/{id}": route({
+    perm: "orders:read", summary: "Customer with order history", params: id, response: S.customerDetailResponse,
     handler: ({ user, params }) => {
       const c = getCustomerContact(ctx, params.id);
       if (!c) throw notFound("Customer not found");
@@ -242,40 +241,41 @@ export function registerOrderRoutes(ctx: AppContext, r: Router) {
       ctx.audit.record({ userId: user.id, action: "customer.view", entity: "customer", entityId: c.id });
       return { customer: c, orders };
     },
-  });
+  }),
+});
 
-  if (ctx.config.env !== "production") {
-    r.add({
-      method: "post", path: "/dev/orders/simulate-checkout", perm: "orders:write", summary: "DEV: deliver a signed Stripe checkout webhook", response: S.simulateCheckoutResponse,
-      body: z.object({
-        name: z.string().optional(), email: z.string().optional(), phone: z.string().optional(),
-        fulfilment: z.enum(["pickup", "delivery"]).optional(), address: z.string().optional(),
-        lines: z.array(z.object({ productSlug: z.string(), variantId: z.string().optional(), qty: z.number().int().min(1) })).optional(),
-      }).optional().default({}),
-      handler: async ({ body }) => {
-        const payments = ctx.providers.payments as unknown as { buildWebhook?: (o: ExternalOrder, id?: string) => { rawBody: string; headers: Record<string, string> } };
-        if (!payments.buildWebhook) throw badRequest("Simulation needs the stub payments provider");
-        const fulfilment = body.fulfilment ?? "delivery";
-        const address = fulfilment === "delivery" ? body.address ?? "5 Simulated St, Norwood SA 5067" : null;
-        const specs = body.lines ?? [{ productSlug: "original", qty: 7 }];
-        const lines = specs.map((l) => {
-          const p = CATALOG.find((x) => x.slug === l.productSlug);
-          if (!p) throw badRequest(`Unknown product: ${l.productSlug}`);
-          const v = p.variants?.find((x) => x.id === l.variantId) ?? p.variants?.[0];
-          return { productSlug: p.slug, name: p.name, variantName: v?.name ?? null, qty: l.qty, unitCents: v?.priceCents ?? p.priceCents };
-        });
-        const fee = fulfilment === "delivery" ? deliveryFeeFor(address).feeCents : 0;
-        const tag = randomUUID().slice(0, 6);
-        const ext: ExternalOrder = {
-          externalId: "cs_sim_" + tag, kind: "checkout", paymentStatus: "paid",
-          customer: { name: body.name ?? "Simulated Customer", email: body.email ?? `sim-${tag}@example.test`, phone: body.phone ?? "0400 111 222", stripeCustomerId: "cus_sim_" + tag },
-          fulfilment, address, lines, deliveryFeeCents: fee,
-          totalCents: lines.reduce((s, l) => s + l.qty * l.unitCents, 0) + fee, createdAt: now(),
-        };
-        const wh = payments.buildWebhook(ext);
-        const out = await processStripeWebhook(ctx, wh.rawBody, new Headers(wh.headers));
-        return out.body;
-      },
-    });
-  }
-}
+/** Mounted outside production only. */
+export const ordersDevRoutes = (ctx: AppContext) => ({
+  "POST /api/dev/orders/simulate-checkout": route({
+    perm: "orders:write", summary: "DEV: deliver a signed Stripe checkout webhook", response: S.simulateCheckoutResponse,
+    body: z.object({
+      name: z.string().optional(), email: z.string().optional(), phone: z.string().optional(),
+      fulfilment: z.enum(["pickup", "delivery"]).optional(), address: z.string().optional(),
+      lines: z.array(z.object({ productSlug: z.string(), variantId: z.string().optional(), qty: z.number().int().min(1) })).optional(),
+    }).optional().default({}),
+    handler: async ({ body }) => {
+      const payments = ctx.providers.payments as unknown as { buildWebhook?: (o: ExternalOrder, id?: string) => { rawBody: string; headers: Record<string, string> } };
+      if (!payments.buildWebhook) throw badRequest("Simulation needs the stub payments provider");
+      const fulfilment = body.fulfilment ?? "delivery";
+      const address = fulfilment === "delivery" ? body.address ?? "5 Simulated St, Norwood SA 5067" : null;
+      const specs = body.lines ?? [{ productSlug: "original", qty: 7 }];
+      const lines = specs.map((l) => {
+        const p = CATALOG.find((x) => x.slug === l.productSlug);
+        if (!p) throw badRequest(`Unknown product: ${l.productSlug}`);
+        const v = p.variants?.find((x) => x.id === l.variantId) ?? p.variants?.[0];
+        return { productSlug: p.slug, name: p.name, variantName: v?.name ?? null, qty: l.qty, unitCents: v?.priceCents ?? p.priceCents };
+      });
+      const fee = fulfilment === "delivery" ? deliveryFeeFor(address).feeCents : 0;
+      const tag = randomUUID().slice(0, 6);
+      const ext: ExternalOrder = {
+        externalId: "cs_sim_" + tag, kind: "checkout", paymentStatus: "paid",
+        customer: { name: body.name ?? "Simulated Customer", email: body.email ?? `sim-${tag}@example.test`, phone: body.phone ?? "0400 111 222", stripeCustomerId: "cus_sim_" + tag },
+        fulfilment, address, lines, deliveryFeeCents: fee,
+        totalCents: lines.reduce((s, l) => s + l.qty * l.unitCents, 0) + fee, createdAt: now(),
+      };
+      const wh = payments.buildWebhook(ext);
+      const out = await processStripeWebhook(ctx, wh.rawBody, new Headers(wh.headers));
+      return out.body;
+    },
+  }),
+});

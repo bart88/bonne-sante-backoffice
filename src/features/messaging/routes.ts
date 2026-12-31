@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AppContext, App } from "../../types.ts";
-import type { Router } from "../../http.ts";
-import { HttpError, badRequest, conflict, forbidden, notFound } from "../../http.ts";
+import { HttpError, badRequest, conflict, forbidden, notFound, route } from "../../http.ts";
 import { can } from "../../roles.ts";
 import { StubMessenger } from "../../providers/stub-messenger.ts";
 import { createManualOrder, finalizeOrder, findOrCreateCustomer, getCustomerName } from "../orders/service.ts";
@@ -15,6 +14,7 @@ import * as S from "./schemas.ts";
 const idParams = z.object({ id: z.string().min(1).max(64) });
 
 const buttons = z.array(z.object({ title: z.string().trim().min(1).max(20), url: z.url().max(1000).refine((u) => /^https:\/\//i.test(u), "https only") })).max(3);
+const linkBody = z.object({ customerId: z.string().min(1).max(64) });
 const sendBody = z.object({ text: z.string().trim().min(1).max(2000), buttons: buttons.optional() });
 
 const manualOrderBody: z.ZodType<ManualOrderInput> = z.object({
@@ -71,35 +71,41 @@ async function sendAndStore(ctx: AppContext, c: ConvRow, content: { text: string
   return { id, createdAt: now };
 }
 
-export function registerRoutes(ctx: AppContext, r: Router): void {
-  r.get("/conversations", "messaging:use", "List conversations by latest activity", () => {
-    const rows = ctx.db.all<ConvRow>("SELECT * FROM conversations ORDER BY last_message_at DESC LIMIT 200");
-    return { conversations: rows.map((c) => {
-      const last = ctx.db.get<{ id: string; direction: string; body_enc: string | null }>(
-        "SELECT id, direction, body_enc FROM messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", c.id);
-      const snippet = last?.body_enc ? ctx.crypto.decrypt(last.body_enc, `messages.body.${last.id}`).slice(0, 80) : null;
-      return { ...summary(ctx, c), lastMessage: last ? { direction: last.direction, snippet } : null };
-    }) };
-  }, { response: S.conversationsResponse });
+export const messagingRoutes = (ctx: AppContext) => ({
+  "GET /api/conversations": route({
+    perm: "messaging:use", summary: "List conversations by latest activity", response: S.conversationsResponse,
+    handler: () => {
+      const rows = ctx.db.all<ConvRow>("SELECT * FROM conversations ORDER BY last_message_at DESC LIMIT 200");
+      return { conversations: rows.map((c) => {
+        const last = ctx.db.get<{ id: string; direction: string; body_enc: string | null }>(
+          "SELECT id, direction, body_enc FROM messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", c.id);
+        const snippet = last?.body_enc ? ctx.crypto.decrypt(last.body_enc, `messages.body.${last.id}`).slice(0, 80) : null;
+        return { ...summary(ctx, c), lastMessage: last ? { direction: last.direction, snippet } : null };
+      }) };
+    },
+  }),
 
-  r.get("/conversations/:id", "messaging:use", "Open a conversation (marks it read)", ({ params, user }) => {
-    const c = getConv(ctx, params.id);
-    ctx.db.run("UPDATE conversations SET unread = 0 WHERE id = ?", c.id);
-    ctx.audit.record({ userId: user.id, action: "conversation.view", entity: "conversation", entityId: c.id });
-    const msgs = ctx.db.all<{ id: string; direction: string; body_enc: string | null; buttons_enc: string | null; created_at: string }>(
-      "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, rowid ASC", c.id);
-    return {
-      conversation: { ...summary(ctx, { ...c, unread: 0 }) },
-      messages: msgs.map((m) => ({
-        id: m.id, direction: m.direction, createdAt: m.created_at,
-        text: m.body_enc ? ctx.crypto.decrypt(m.body_enc, `messages.body.${m.id}`) : null,
-        buttons: m.buttons_enc ? JSON.parse(ctx.crypto.decrypt(m.buttons_enc, `messages.buttons.${m.id}`)) : [],
-      })),
-    };
-  }, { params: idParams, response: S.conversationDetailResponse });
+  "GET /api/conversations/{id}": route({
+    perm: "messaging:use", summary: "Open a conversation (marks it read)", params: idParams, response: S.conversationDetailResponse,
+    handler: ({ params, user }) => {
+      const c = getConv(ctx, params.id);
+      ctx.db.run("UPDATE conversations SET unread = 0 WHERE id = ?", c.id);
+      ctx.audit.record({ userId: user.id, action: "conversation.view", entity: "conversation", entityId: c.id });
+      const msgs = ctx.db.all<{ id: string; direction: string; body_enc: string | null; buttons_enc: string | null; created_at: string }>(
+        "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, rowid ASC", c.id);
+      return {
+        conversation: { ...summary(ctx, { ...c, unread: 0 }) },
+        messages: msgs.map((m) => ({
+          id: m.id, direction: m.direction, createdAt: m.created_at,
+          text: m.body_enc ? ctx.crypto.decrypt(m.body_enc, `messages.body.${m.id}`) : null,
+          buttons: m.buttons_enc ? JSON.parse(ctx.crypto.decrypt(m.buttons_enc, `messages.buttons.${m.id}`)) : [],
+        })),
+      };
+    },
+  }),
 
-  r.add({
-    method: "post", path: "/conversations/:id/messages", perm: "messaging:use", summary: "Send a message (inside the messaging window)",
+  "POST /api/conversations/{id}/messages": route({
+    perm: "messaging:use", summary: "Send a message (inside the messaging window)",
     params: idParams, body: sendBody, status: 201, response: S.sendMessageResponse,
     handler: async ({ params, body, user, c }) => {
       const conv = getConv(ctx, params.id);
@@ -108,11 +114,10 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
       const out = await sendAndStore(ctx, conv, body, user.id);
       return c.json(out, 201);
     },
-  });
+  }),
 
-  const linkBody = z.object({ customerId: z.string().min(1).max(64) });
-  r.add({
-    method: "post", path: "/conversations/:id/link-customer", perm: "messaging:use", summary: "Link a conversation to a customer",
+  "POST /api/conversations/{id}/link-customer": route({
+    perm: "messaging:use", summary: "Link a conversation to a customer",
     params: idParams, body: linkBody, response: S.conversation,
     handler: ({ params, body, user }) => {
       const conv = getConv(ctx, params.id);
@@ -121,39 +126,42 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
       ctx.audit.record({ userId: user.id, action: "conversation.link", entity: "conversation", entityId: conv.id, detail: { customerId: body.customerId } });
       return summary(ctx, getConv(ctx, conv.id));
     },
-  });
-  r.add({
-    method: "delete", path: "/conversations/:id/link-customer", perm: "messaging:use", summary: "Unlink the customer", params: idParams, response: S.conversation,
+  }),
+  "DELETE /api/conversations/{id}/link-customer": route({
+    perm: "messaging:use", summary: "Unlink the customer", params: idParams, response: S.conversation,
     handler: ({ params, user }) => {
       const conv = getConv(ctx, params.id);
       ctx.db.run("UPDATE conversations SET customer_id = NULL WHERE id = ?", conv.id);
       ctx.audit.record({ userId: user.id, action: "conversation.unlink", entity: "conversation", entityId: conv.id });
       return summary(ctx, getConv(ctx, conv.id));
     },
-  });
+  }),
 
-  r.get("/conversations/:id/suggest-customers", "messaging:use", "Suggest customers matching the Messenger display name", ({ params, user }) => {
-    const conv = getConv(ctx, params.id);
-    const dn = (displayName(ctx, conv) ?? "").trim().toLowerCase();
-    const tokens = dn.split(/\s+/).filter((t) => t.length >= 3);
-    const out: { id: string; name: string }[] = [];
-    if (dn) {
-      for (const row of ctx.db.all<{ id: string }>("SELECT id FROM customers ORDER BY created_at DESC")) {
-        const name = getCustomerName(ctx, row.id);
-        if (!name) continue;
-        const n = name.toLowerCase();
-        if (n.includes(dn) || dn.includes(n) || tokens.some((t) => n.includes(t))) {
-          out.push({ id: row.id, name });
-          if (out.length >= 10) break;
+  "GET /api/conversations/{id}/suggest-customers": route({
+    perm: "messaging:use", summary: "Suggest customers matching the Messenger display name", params: idParams, response: S.suggestCustomersResponse,
+    handler: ({ params, user }) => {
+      const conv = getConv(ctx, params.id);
+      const dn = (displayName(ctx, conv) ?? "").trim().toLowerCase();
+      const tokens = dn.split(/\s+/).filter((t) => t.length >= 3);
+      const out: { id: string; name: string }[] = [];
+      if (dn) {
+        for (const row of ctx.db.all<{ id: string }>("SELECT id FROM customers ORDER BY created_at DESC")) {
+          const name = getCustomerName(ctx, row.id);
+          if (!name) continue;
+          const n = name.toLowerCase();
+          if (n.includes(dn) || dn.includes(n) || tokens.some((t) => n.includes(t))) {
+            out.push({ id: row.id, name });
+            if (out.length >= 10) break;
+          }
         }
       }
-    }
-    ctx.audit.record({ userId: user.id, action: "customer.search", entity: "conversation", entityId: conv.id, detail: { count: out.length } });
-    return { customers: out };
-  }, { params: idParams, response: S.suggestCustomersResponse });
+      ctx.audit.record({ userId: user.id, action: "customer.search", entity: "conversation", entityId: conv.id, detail: { count: out.length } });
+      return { customers: out };
+    },
+  }),
 
-  r.add({
-    method: "post", path: "/conversations/:id/create-order", perm: "messaging:use", summary: "Create a manual order for this conversation's customer",
+  "POST /api/conversations/{id}/create-order": route({
+    perm: "messaging:use", summary: "Create a manual order for this conversation's customer",
     params: idParams, body: manualOrderBody, status: 201, response: S.createOrderResponse,
     handler: async ({ params, body, user }) => {
       if (!can(user.role, "orders:write")) throw forbidden();
@@ -164,10 +172,10 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
       ctx.audit.record({ userId: user.id, action: "conversation.create_order", entity: "conversation", entityId: conv.id, detail: { orderId, customerId } });
       return { orderId, number, customerId };
     },
-  });
+  }),
 
-  r.add({
-    method: "post", path: "/conversations/:id/send-invoice", perm: "messaging:use", summary: "Finalise the order's invoice and send the payment link",
+  "POST /api/conversations/{id}/send-invoice": route({
+    perm: "messaging:use", summary: "Finalise the order's invoice and send the payment link",
     params: idParams, body: z.object({ orderId: z.string().min(1).max(64) }), response: S.sendInvoiceResponse,
     handler: async ({ params, body, user }) => {
       if (!can(user.role, "orders:write")) throw forbidden();
@@ -187,22 +195,22 @@ export function registerRoutes(ctx: AppContext, r: Router): void {
       ctx.audit.record({ userId: user.id, action: "invoice.send", entity: "order", entityId: order.id, detail: { conversationId: conv.id, messageId: sent.id } });
       return { ok: true, messageId: sent.id };
     },
-  });
+  }),
+});
 
-  // ---- dev-only helper ----
-  if (ctx.config.env !== "production") {
-    r.add({
-      method: "post", path: "/dev/messenger/inbound", perm: "messaging:use", summary: "Dev: simulate a signed inbound Messenger message", response: S.inboundResponse,
-      body: z.object({ psid: z.string().min(1).max(100), text: z.string().max(2000), fromAd: z.boolean().optional() }),
-      handler: async ({ body }) => {
-        const m = ctx.providers.messenger;
-        if (!(m instanceof StubMessenger)) throw badRequest("Only available with the stub messenger", "not_stub");
-        const built = m.buildInbound(body.psid, body.text, { fromAd: body.fromAd });
-        return handleInbound(ctx, built.rawBody, new Headers(built.headers));
-      },
-    });
-  }
-}
+/** Mounted outside production only. */
+export const messagingDevRoutes = (ctx: AppContext) => ({
+  "POST /api/dev/messenger/inbound": route({
+    perm: "messaging:use", summary: "Dev: simulate a signed inbound Messenger message", response: S.inboundResponse,
+    body: z.object({ psid: z.string().min(1).max(100), text: z.string().max(2000), fromAd: z.boolean().optional() }),
+    handler: async ({ body }) => {
+      const m = ctx.providers.messenger;
+      if (!(m instanceof StubMessenger)) throw badRequest("Only available with the stub messenger", "not_stub");
+      const built = m.buildInbound(body.psid, body.text, { fromAd: body.fromAd });
+      return handleInbound(ctx, built.rawBody, new Headers(built.headers));
+    },
+  }),
+});
 
 export function registerHooks(ctx: AppContext, app: App): void {
   app.get("/hooks/messenger", (c) => {

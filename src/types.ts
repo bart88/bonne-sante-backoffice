@@ -5,7 +5,7 @@ import type { Crypto } from "./crypto.ts";
 import type { Audit } from "./audit.ts";
 import type { EventBus } from "./events.ts";
 import type { Providers } from "./providers/types.ts";
-import type { Router } from "./http.ts";
+import type { RouteMap } from "./http.ts";
 
 export interface SessionUser {
   id: string;
@@ -45,8 +45,10 @@ export interface Module {
   permissions: string[];
   migrations: Migration[];
   encrypted?: EncryptedColumn[];
-  /** Authenticated JSON API routes. Mounted under /api. */
-  routes(ctx: AppContext, r: Router): void;
+  /** JSON API routes, keyed "GET /api/orders/{id}". */
+  routes(ctx: AppContext): RouteMap;
+  /** Extra routes for simulating third parties. Never mounted in production. */
+  devRoutes?(ctx: AppContext): RouteMap;
   /** Unauthenticated, signature-verified webhook routes. Mounted under /hooks. */
   hooks?(ctx: AppContext, app: App): void;
   /** Called after migrations (seed default rows etc). Must be idempotent. */

@@ -13,7 +13,8 @@ import { createProviders } from "./providers/index.ts";
 import type { Providers } from "./providers/types.ts";
 import { Auth } from "./auth.ts";
 import { HttpError, Router } from "./http.ts";
-import { createCoreModule, COOKIE } from "./features/core/index.ts";
+import { createCoreModule } from "./features/core/index.ts";
+import { COOKIE } from "./features/core/routes.ts";
 import { featureModules } from "./features/index.ts";
 import { ROLES } from "./roles.ts";
 import type { App, AppContext, AppEnv, Module } from "./types.ts";
@@ -130,7 +131,8 @@ export function buildApp(opts: BuildOptions = {}): BuiltApp {
 
   for (const m of modules) {
     const router = new Router(app, m.name, { trustProxy: config.trustProxy });
-    m.routes(ctx, router);
+    router.mount(m.routes(ctx));
+    if (config.env !== "production" && m.devRoutes) router.mount(m.devRoutes(ctx));
     m.hooks?.(ctx, app);
   }
 

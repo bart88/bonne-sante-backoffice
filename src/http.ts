@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { z } from "zod";
-import type { ZodType } from "zod";
+import type { ZodType, ZodUnknown } from "zod";
 import type { App, SessionUser } from "./types.ts";
 import { can } from "./roles.ts";
 
@@ -51,6 +51,28 @@ export interface RouteDef<P = any, Q = any, B = any> {
   response?: ZodType;
   status?: number;
   handler: (args: HandlerArgs<P, Q, B>) => unknown | Promise<unknown>;
+}
+
+/** One entry of a route map. The schemas validate requests, and give the browser its types (see src/ui/api). */
+export interface Route<P extends ZodType = any, Q extends ZodType = any, B extends ZodType = any, R extends ZodType = any> {
+  perm: Perm;
+  summary: string;
+  params?: P;
+  query?: Q;
+  body?: B;
+  response?: R;
+  status?: number;
+  handler: (args: HandlerArgs<z.output<P>, z.output<Q>, z.output<B>>) => unknown;
+}
+
+/** Keyed by method and path, e.g. "GET /api/orders/{id}". */
+export type RouteMap = Record<string, Route>;
+
+/** Identity function: exists so each handler's arguments are inferred from its schemas. */
+export function route<P extends ZodType = ZodUnknown, Q extends ZodType = ZodUnknown, B extends ZodType = ZodUnknown, R extends ZodType = ZodUnknown>(
+  def: Route<P, Q, B, R>,
+): Route<P, Q, B, R> {
+  return def;
 }
 
 export interface RouteDoc {
@@ -138,8 +160,12 @@ export class Router {
     });
   }
 
-  get<P = any, Q = any>(path: string, perm: Perm, summary: string, handler: RouteDef<P, Q, undefined>["handler"], extra: Partial<RouteDef<P, Q, undefined>> = {}) {
-    this.add({ method: "get", path, perm, summary, handler, ...extra });
+  /** Mounts a feature's route map. */
+  mount(routes: RouteMap): void {
+    for (const [key, def] of Object.entries(routes)) {
+      const [method, path] = key.split(" ") as [string, string];
+      this.add({ ...def, method: method.toLowerCase() as Method, path: path.slice(this.prefix.length).replace(/\{(\w+)\}/g, ":$1") });
+    }
   }
 }
 

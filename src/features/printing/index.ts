@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Module } from "../../types.ts";
 import { printingMigrations } from "./migrations.ts";
-import { registerRoutes } from "./routes.ts";
+import { printingRoutes } from "./routes.ts";
 import { DEFAULT_TEMPLATES } from "./defaults.ts";
 
 export const printingModule: Module = {
@@ -12,7 +12,7 @@ export const printingModule: Module = {
     { table: "print_jobs", column: "payload_enc" },
     { table: "print_jobs", column: "preview_enc" },
   ],
-  routes: registerRoutes,
+  routes: printingRoutes,
   init(ctx) {
     const now = new Date().toISOString();
     ctx.db.tx(() => {
