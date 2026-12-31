@@ -1,22 +1,20 @@
 # Node 26 LTS, pinned. Bump deliberately.
 ARG NODE_VERSION=26.15.1
+FROM node:${NODE_VERSION}-alpine AS base
 ARG PNPM_VERSION=10.27.0
-FROM node:${NODE_VERSION}-alpine AS deps
-ARG PNPM_VERSION
 WORKDIR /app
 # Node's image ships npm, not pnpm. Use it only to bootstrap the pinned pnpm.
 RUN npm install --global pnpm@${PNPM_VERSION}
 COPY package.json pnpm-lock.yaml ./
+
+FROM base AS deps
 RUN pnpm install --frozen-lockfile --prod
 
-FROM node:${NODE_VERSION}-alpine AS web
-ARG PNPM_VERSION
-WORKDIR /app/web
-# Node's image ships npm, not pnpm. Use it only to bootstrap the pinned pnpm.
-RUN npm install --global pnpm@${PNPM_VERSION}
-COPY web/package.json web/pnpm-lock.yaml ./
+FROM base AS ui
 RUN pnpm install --frozen-lockfile
-COPY web ./
+COPY tsconfig.json vite.config.ts index.html ./
+COPY public ./public
+COPY src ./src
 RUN pnpm build
 
 FROM node:${NODE_VERSION}-alpine
@@ -26,7 +24,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
 COPY scripts ./scripts
-COPY --from=web /app/web/dist ./web/dist
+COPY --from=ui /app/dist ./dist
 RUN mkdir -p /data && chown -R node:node /data /app
 USER node
 VOLUME ["/data"]

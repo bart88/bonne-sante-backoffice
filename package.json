@@ -12,15 +12,14 @@
   "scripts": {
     "start": "node src/server.ts",
     "dev": "node --watch src/server.ts",
+    "dev:ui": "vite",
+    "build": "vite build",
     "seed": "node scripts/seed.ts",
     "test": "node --test \"src/**/*.test.ts\" \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "backup": "node scripts/backup.ts",
     "restore": "node scripts/restore.ts",
     "keygen": "node scripts/keygen.ts",
-    "web:dev": "pnpm --dir web run dev",
-    "web:build": "pnpm --dir web run build",
-    "web:typecheck": "pnpm --dir web run typecheck",
     "api-types": "node scripts/gen-api-types.ts"
   },
   "dependencies": {
@@ -29,8 +28,14 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@solidjs/router": "^2.0.1",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@solidjs/web": "^2.0.6",
     "@types/node": "^26.6.12",
-    "typescript": "^7.1.2"
+    "openapi-fetch": "^0.17.0",
+    "solid-js": "^2.0.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
   },
   "volta": {
     "node": "26.15.1",

@@ -12,4 +12,4 @@ node_modules
 backups/
 *.enc
 .DS_Store
-web/dist
+dist/

@@ -26,7 +26,7 @@ test("tampering is detected", () => {
   const env = c.encrypt("secret", "t.c.1");
   const parts = env.split(":");
   const data = Buffer.from(parts[3]!, "base64");
-  data[14] ^= 1;
+  data[14]! ^= 1;
   parts[3] = data.toString("base64");
   assert.throws(() => c.decrypt(parts.join(":"), "t.c.1"));
 });
@@ -71,7 +71,7 @@ test("backup blobs round trip and reject tampering", () => {
   const c = new Crypto(key());
   const blob = c.encryptBlob(Buffer.from("sqlite bytes"));
   assert.equal(c.decryptBlob(blob).toString(), "sqlite bytes");
-  blob[20] ^= 1;
+  blob[20]! ^= 1;
   assert.throws(() => c.decryptBlob(blob));
 });
 

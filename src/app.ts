@@ -13,15 +13,15 @@ import { createProviders } from "./providers/index.ts";
 import type { Providers } from "./providers/types.ts";
 import { Auth } from "./auth.ts";
 import { HttpError, Router } from "./http.ts";
-import { createCoreModule, COOKIE } from "./modules/core/index.ts";
-import { featureModules } from "./modules/index.ts";
+import { createCoreModule, COOKIE } from "./features/core/index.ts";
+import { featureModules } from "./features/index.ts";
 import { ROLES } from "./roles.ts";
 import type { App, AppContext, AppEnv, Module } from "./types.ts";
 import { ZodError } from "zod";
 import { randomUUID } from "node:crypto";
 
-// The built web client (pnpm web:build). Override with WEB_DIR.
-const PUBLIC_DIR = resolve(process.env.WEB_DIR ?? fileURLToPath(new URL("../web/dist", import.meta.url)));
+// The built web client (pnpm build). Override with WEB_DIR.
+const PUBLIC_DIR = resolve(process.env.WEB_DIR ?? fileURLToPath(new URL("../dist", import.meta.url)));
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
