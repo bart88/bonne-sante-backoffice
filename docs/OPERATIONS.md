@@ -4,6 +4,7 @@
 
 ```bash
 pnpm keygen                    # copy both lines into your secret manager / .env
+pnpm install --frozen-lockfile && pnpm build   # the build needs the dev dependencies
 NODE_ENV=production pnpm start # needs BACKOFFICE_MASTER_KEY and BACKOFFICE_STATIC_KEY
 node scripts/create-user.ts --email owner@example.com --name "Owner" --role owner
 ```
@@ -35,11 +36,11 @@ See the header of `scripts/rotate-key.ts`: back up, create a new master key, set
 
 ## Upgrades
 
-Pull, `pnpm install --frozen-lockfile`, restart. Migrations run on boot and are recorded in `schema_migrations`. Take a backup first.
+Docker: rebuild the image and restart. Without Docker: pull, `pnpm install --frozen-lockfile`, `pnpm build`, restart. Migrations run on boot and are recorded in `schema_migrations`. Take a backup first.
 
 ## Access control
 
-Authentication lives in the app. To add Cloudflare Access later, put it in front of the admin hostname and bypass it for the webhook hostname (`HOOKS_HOST`), which is protected by signatures. Native apps then need a service token.
+Authentication lives in the app. To add Cloudflare Access later, put it in front of the admin hostname and bypass it for the webhook hostname (`HOOKS_HOST`), which is protected by signatures.
 
 ## Health
 

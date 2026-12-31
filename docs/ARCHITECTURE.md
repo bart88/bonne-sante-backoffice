@@ -1,18 +1,37 @@
 # Architecture
 
-One Node process (no build step) and one SQLite file, plus a statically built web client.
+One codebase, one package, one Node process and one SQLite file. The server runs TypeScript directly; only the UI is built, into static files the same server serves. It is maintained by one person, so prefer fewer layers over flexibility nobody uses yet.
 
 ```
-clients (web PWA, iOS/Android shells)  ──HTTPS──▶  Hono app
-                                                    ├─ security headers, host split, body limits
-                                                    ├─ session (cookie or Bearer) + CSRF origin check
-                                                    ├─ /api/*   JSON routes (zod-validated, permission-checked)
-                                                    ├─ /hooks/* signature-verified webhooks
-                                                    └─ static web client (web/dist, built from web/)
-                                                  modules: core · orders · production · printing · messaging
-                                                  providers: payments (Stripe stub) · messenger (Messenger stub)
-                                                  node:sqlite (WAL)  +  field-level encryption (src/crypto.ts)
+browser  ──HTTPS──▶  Hono app
+                      ├─ security headers, host split, body limits
+                      ├─ session (cookie or Bearer) + CSRF origin check
+                      ├─ /api/*   JSON routes (zod-validated, permission-checked)
+                      ├─ /hooks/* signature-verified webhooks
+                      └─ the UI (dist/, built from src/ui and src/features/*/ui)
+                    modules: core · orders · production · printing · messaging
+                    providers: payments (Stripe stub) · messenger (Messenger stub)
+                    node:sqlite (WAL)  +  field-level encryption (src/crypto.ts)
 ```
+
+## Layout
+
+```
+src/
+  app.ts server.ts db.ts auth.ts crypto.ts http.ts ...   server core
+  features/<name>/        one folder per feature: core, orders, production, printing, messaging
+    routes.ts             the feature's API routes, as a typed map
+    schemas.ts            zod response schemas, and the types the UI uses
+    service.ts ...        logic
+    ui/                   the feature's pages (browser code)
+  ui/                     app shell, shared components, API client (browser code)
+```
+
+**Browser code** is anything under `src/ui/` or `src/features/<name>/ui/`. It may `import type` from server files, never code: `pnpm build` and `pnpm dev` fail if it does.
+
+## How the UI gets its types
+
+Each feature returns its routes as an object keyed by method and path (`"GET /api/orders/{id}": route({ ... })`). `src/features/index.ts` joins them into one `Api` type, and the client in `src/ui/api/` reads paths, parameters, bodies and responses from it. Nothing is generated: change a route's schema and every page that uses it wrongly fails `pnpm typecheck`.
 
 ## Layers
 
@@ -23,23 +42,26 @@ clients (web PWA, iOS/Android shells)  ──HTTPS──▶  Hono app
 | `src/crypto.ts` | envelope encryption, blind indexes, scrypt passwords, TOTP, backup encryption |
 | `src/auth.ts` | users, sessions, lockout, TOTP enrolment |
 | `src/audit.ts` | append-only, hash-chained audit log |
-| `src/http.ts` | `Router`: validation, permissions, OpenAPI generation |
+| `src/http.ts` | `route` and `mountRoutes`: permissions, validation, response checks |
 | `src/roles.ts` | role → permission patterns |
 | `src/providers/` | third-party interfaces and stubs |
-| `src/modules/*` | features |
+| `src/features/*` | features |
+| `src/dev.ts` | `pnpm dev` only: serves the UI from source through Vite |
 
-## Adding a module
+## Adding a feature
 
-1. Create `src/modules/<name>/index.ts` exporting a `Module` (`name`, `permissions`, `migrations`, `routes`, optional `hooks`, `init`, `encrypted`).
-2. Add it to `src/modules/index.ts`.
+1. Create `src/features/<name>/index.ts` exporting a `Module` (`name`, `permissions`, `migrations`, `routes`, optional `devRoutes`, `hooks`, `init`, `encrypted`).
+2. In `src/features/index.ts`, add it to `featureModules` and its routes to the `Api` type.
 3. Grant its permissions to roles in `src/roles.ts`.
 4. Add tests. See [MODULE_GUIDE.md](MODULE_GUIDE.md).
 
-Removing a module is the reverse. Tables stay in the file until you drop them deliberately.
+Pages go in `src/features/<name>/ui/index.ts` and are discovered automatically. See [UI_GUIDE.md](UI_GUIDE.md).
+
+Removing a feature is the reverse. Tables stay in the file until you drop them deliberately.
 
 ## Clients
 
-The API is the product. `GET /api/openapi.json` describes every route, so typed clients for iOS, Android or other tools can be generated from it. The web client (`web/`) is a TypeScript single-page app built with SolidJS 2.0 and Vite. Its API types are generated from that OpenAPI document (`pnpm api-types`), so a change to a route's zod schema is a compile error in the UI. It ships no third-party scripts and builds to static files that this server serves; see `web/CONVENTIONS.md`. Native apps authenticate with the Bearer token returned by `/api/auth/login`.
+The UI is the only client. It is a TypeScript single-page app built with SolidJS 2.0 and Vite, with no third-party scripts. The API is private to it, so routes can change freely as long as `pnpm typecheck` passes. Login also returns a token usable as `Authorization: Bearer`, which the tests rely on.
 
 ## Data model (core tables)
 

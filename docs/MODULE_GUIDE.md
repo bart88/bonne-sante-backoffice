@@ -1,13 +1,13 @@
 # Module guide
 
-The back office is a modular monolith: one Node process, one SQLite file. Each feature is a **module**: a folder under `src/modules/<name>/` exporting a `Module` (see `src/types.ts`), registered with one line in `src/modules/index.ts`.
+The back office is a modular monolith: one Node process, one SQLite file. Each feature is a **module**: a folder under `src/features/<name>/` exporting a `Module` (see `src/types.ts`), registered with one line in `src/features/index.ts`.
 
-Stack: Node 26 (type stripping, no build step), Hono, Zod, `node:sqlite`, `node:test`. Do not add dependencies.
+Stack: Node 26 (type stripping, no server build step), Hono, Zod, `node:sqlite`, `node:test`. Do not add dependencies.
 
 ## Rules every module follows
 
 1. **Imports use the `.ts` extension** (`import { x } from "../../http.ts"`) and `import type` for types. No enums, no constructor parameter properties (erasable syntax only). `pnpm exec tsc --noEmit` must stay clean.
-2. **Routes** are declared with `r.add({ method, path, perm, summary, params?, query?, body?, response?, status?, handler })` from `src/http.ts`. Paths are relative to `/api`. `perm` is a permission string (see `src/roles.ts`), `"session"` (any logged-in user) or `null` (public; only for webhooks/health). Throw `HttpError` helpers (`notFound`, `conflict`, `badRequest`, `forbidden`) for expected errors. Handlers return plain objects (JSON) or a `Response`. Zod validates input; validation errors become 400 automatically.
+2. **Routes** are entries in the object returned by `<name>Routes(ctx)` in `routes.ts`, keyed by method and full path with `{param}` placeholders: `"GET /api/orders/{id}": route({ perm, params?, query?, body?, response, status?, handler })`. `perm` is a permission string (see `src/roles.ts`), `"session"` (any logged-in user) or `null` (public; only for login). Throw `HttpError` helpers (`notFound`, `conflict`, `badRequest`, `forbidden`) for expected errors. Handlers return plain objects (JSON) or a `Response`. Zod validates input; validation errors become 400 automatically. **Always declare `query` and `response`**: the UI's types come from them, and outside production a handler that returns something else fails with `response_contract_violation`.
 3. **Personal data is encrypted per field** using `ctx.crypto`:
    - `ctx.crypto.encrypt(value, "table.column.<rowId>")` / `decrypt(envelope, sameAad)`. The AAD must be exactly `table.column.rowId` so ciphertext cannot be moved between rows. Generate the row id (`randomUUID()`) **before** inserting.
    - Exact-match lookup: store `ctx.crypto.blindIndex("table.column", value)` (or `blindPhone`) in a `_bi` column and query on it. No `LIKE` on encrypted data; for name search, decrypt and filter in memory.
@@ -18,20 +18,20 @@ Stack: Node 26 (type stripping, no build step), Hono, Zod, `node:sqlite`, `node:
 6. **Transactions**: wrap multi-statement writes in `ctx.db.tx(() => { ... })`.
 7. **Third parties are stubbed.** Use `ctx.providers.payments` (Stripe stand-in) and `ctx.providers.messenger` (Messenger stand-in); interfaces in `src/providers/types.ts`. Never call the network. Webhook signature checks are real (`src/webhook-signatures.ts`).
 8. **Webhooks** go in `Module.hooks(ctx, app)` under `/hooks/...`: read the raw body with `await c.req.text()`, verify the signature **before parsing**, reject with 401 on failure, and be idempotent via the `webhook_events(source, event_id)` table (`INSERT OR IGNORE`, check `changes`).
-9. **Dev-only helper routes** (simulate a Stripe/Messenger event) live under `/api/dev/...` and are only registered when `ctx.config.env !== "production"`.
+9. **Dev-only helper routes** (simulate a Stripe/Messenger event) live under `/api/dev/...` in a separate `<name>DevRoutes(ctx)` map, set as `Module.devRoutes`. They are never mounted in production.
 10. **Events**: `await ctx.events.emit("order.status_changed", { orderId, from, to })`. Handlers must not be required for correctness.
-11. **Tests** use `node:test` and the helpers in `test/helpers.ts` (`testApp()`, `loggedIn(built, role)`; `built.ctx.providers.payments`/`messenger` are the stub instances, cast to `StubPayments`/`StubMessenger` to use `buildWebhook`/`buildInbound`). Put tests in `src/modules/<name>/<name>.test.ts`. Cover: happy path, permissions (e.g. a `packer` is denied writes), validation, idempotency, and that personal data is not present in plaintext in the raw table rows.
-12. **Frontend constraint** (CSP): the web client is served with `script-src 'self'; style-src 'self'` — no inline scripts, no inline `style=""` attributes, no inline event handlers.
+11. **Tests** use `node:test` and the helpers in `test/helpers.ts` (`testApp()`, `loggedIn(built, role)`; `built.ctx.providers.payments`/`messenger` are the stub instances, cast to `StubPayments`/`StubMessenger` to use `buildWebhook`/`buildInbound`). Put tests in `src/features/<name>/<name>.test.ts`. Cover: happy path, permissions (e.g. a `packer` is denied writes), validation, idempotency, and that personal data is not present in plaintext in the raw table rows.
+12. **The UI** lives in the feature's `ui/` folder and follows [UI_GUIDE.md](UI_GUIDE.md). It may only `import type` from the files covered here. Export the types it needs from `schemas.ts`.
 
 ## Shared building blocks
 
 - `src/catalog.ts`: product catalogue (`CATALOG`, `findProduct`).
-- `src/modules/orders/service.ts` (written by the orders module): `createManualOrder`, `getOrderForRender`, etc. A later module may import an earlier module's `service.ts`, never the reverse.
+- `src/features/orders/service.ts` (written by the orders module): `createManualOrder`, `getOrderForRender`, etc. A later module may import an earlier module's `service.ts`, never the reverse.
 - IDs are `randomUUID()` strings. Timestamps are ISO-8601 strings. Money is integer cents (AUD).
 
 ## Table contracts
 
-See `src/modules/orders/index.ts` and `src/modules/production/index.ts` for the exact SQL of `customers`, `orders`, `order_lines`, `batches`, `order_line_batches`. Other modules read these tables but never write them except through the owning module's service.
+See `src/features/orders/index.ts` and `src/features/production/index.ts` for the exact SQL of `customers`, `orders`, `order_lines`, `batches`, `order_line_batches`. Other modules read these tables but never write them except through the owning module's service.
 
 ## Module specs
 
@@ -43,13 +43,13 @@ See `src/modules/orders/index.ts` and `src/modules/production/index.ts` for the 
 - `POST /hooks/stripe`: verify via `providers.payments.parseWebhook(rawBody, headers)` (401 on failure), idempotent on event id, upsert the order, emit `order.created`/`order.paid`.
 - `GET /orders` filters: `status`, `payment` (payment_status), `fulfilment`, `q` (order number like `BS-1001`/`1001`, exact email or phone via blind index, else customer name substring by decrypting), `limit`/`offset`. Returns lines count and customer name.
 - `GET /orders/:id`: full order with customer, lines, and packed batches per line. Audit `order.view`.
-- `POST /orders` (manual order): customer (name, email, phone), fulfilment, address (required for delivery), lines `{productSlug, variantId?, qty}` priced from the catalogue server-side, optional notes. Creates a draft invoice through the payments provider and a local order (`source: "manual"`, `payment_status: "draft"`). Delivery fee: use a `config/delivery` helper with a fixed table of postcodes -> fee (copy 5115 -> 1000 style fees into `src/modules/orders/delivery.ts`; unknown postcode = invoice-only, fee 0).
+- `POST /orders` (manual order): customer (name, email, phone), fulfilment, address (required for delivery), lines `{productSlug, variantId?, qty}` priced from the catalogue server-side, optional notes. Creates a draft invoice through the payments provider and a local order (`source: "manual"`, `payment_status: "draft"`). Delivery fee: use a `config/delivery` helper with a fixed table of postcodes -> fee (copy 5115 -> 1000 style fees into `src/features/orders/delivery.ts`; unknown postcode = invoice-only, fee 0).
 - `POST /orders/:id/finalize` (draft -> unpaid, stores hosted_url), `POST /orders/:id/mark-paid` (`orders:pay`; must be `unpaid`, else 409; marks paid out-of-band at the provider).
 - `PATCH /orders/:id` change `fulfilment`, `address`, `notes` (not after completed).
 - `POST /orders/:id/status` `{status}`: allowed transitions new->packing->ready->completed; cancel from new/packing/ready; completed requires `payment_status = "paid"` (409 `unpaid` otherwise) and `orders:complete`; moving to `ready`/`completed` for a packed order is allowed even if some lines have no batch, but responses include `unpackedLines`. Sets `completed_at`. Emit `order.status_changed`.
 - `GET /customers?q=` and `GET /customers/:id` (with their orders). Audit views.
 - `GET /catalog` returns the catalogue (any logged-in user).
-- `src/modules/orders/service.ts` exports the functions other modules need (create manual order, load an order with decrypted fields for rendering, find/create customer).
+- `src/features/orders/service.ts` exports the functions other modules need (create manual order, load an order with decrypted fields for rendering, find/create customer).
 - Dev: `POST /api/dev/orders/simulate-checkout` builds a signed Stripe webhook via the stub and delivers it to the hook handler internally.
 
 ### production (`production:*`, `orders:pack`)

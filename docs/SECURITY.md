@@ -27,7 +27,7 @@ Roles: owner, manager, staff, packer (see `src/roles.ts`).
 
 ## Web hardening
 
-CSP `default-src 'self'` with no inline script or style, `frame-ancestors 'none'`, `nosniff`, `no-referrer`, HSTS in production, `Cache-Control: no-store` on API responses, 1 MB body limit, static file serving confined to the built web client (`web/dist`). Optional `ADMIN_HOST` / `HOOKS_HOST` split so webhooks are only reachable on their own hostname.
+CSP `default-src 'self'` with no inline script or style, `frame-ancestors 'none'`, `nosniff`, `no-referrer`, HSTS in production, `Cache-Control: no-store` on API responses, 1 MB body limit, static file serving confined to the built UI (`dist/`). Optional `ADMIN_HOST` / `HOOKS_HOST` split so webhooks are only reachable on their own hostname.
 
 ## Webhooks
 

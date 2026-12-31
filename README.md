@@ -17,7 +17,6 @@ Requires Node 26 LTS and pnpm 10 (both pinned in `package.json` via Volta).
 
 ```bash
 pnpm install
-pnpm --dir web install && pnpm web:build      # the web client (SolidJS + TypeScript + Vite)
 node scripts/create-user.ts --email you@example.com --name "You" --role owner   # prints a one-time password
 pnpm dev            # http://127.0.0.1:8787
 ```
@@ -34,22 +33,19 @@ In development the keys are generated into `.data/` (git-ignored). In production
 
 | Command | Purpose |
 |---|---|
-| `pnpm start` / `pnpm dev` | run the server |
+| `pnpm dev` | API and UI together on http://127.0.0.1:8787, with hot reload |
+| `pnpm build` | build the UI into `dist/` |
+| `pnpm start` | run the server, serving the UI from `dist/` |
 | `pnpm test` | all tests (`node:test`) |
-| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm typecheck` | server and UI, including every API call the UI makes |
 | `pnpm seed` | demo data (dev only) |
 | `pnpm backup` / `pnpm restore` | encrypted snapshots, see [docs/OPERATIONS.md](docs/OPERATIONS.md) |
 | `pnpm keygen` | generate the two secret keys |
-| `pnpm web:build` | build the web client into `web/dist` (served by the server) |
-| `pnpm web:dev` | web client with hot reload on :5173, proxying the API on :8787 |
-| `pnpm web:typecheck` | typecheck the web client |
-| `pnpm api-types` | regenerate `web/src/api/schema.d.ts` from the server's zod schemas (install `tools/api-types` first) |
 
 ## Docs
 
 - [Architecture](docs/ARCHITECTURE.md): layers, data model, how a module plugs in
 - [Security](docs/SECURITY.md): threat model, encryption, auth, what is and isn't protected
 - [Operations](docs/OPERATIONS.md): deploy (Fly, Docker, VPS), backups, key rotation, upgrades
-- [Module guide](docs/MODULE_GUIDE.md): rules for writing a module
-- [Web client conventions](web/CONVENTIONS.md): SolidJS 2.0 patterns, layout and rules for the UI
-- API reference: `GET /api/openapi.json` when logged in
+- [Module guide](docs/MODULE_GUIDE.md): rules for writing a feature's server side
+- [UI guide](docs/UI_GUIDE.md): SolidJS 2.0 patterns, layout and rules for the UI
