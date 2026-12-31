@@ -11,8 +11,7 @@
   },
   "scripts": {
     "start": "node src/server.ts",
-    "dev": "node --watch src/server.ts",
-    "dev:ui": "vite",
+    "dev": "node --watch src/server.ts --dev",
     "build": "vite build",
     "seed": "node scripts/seed.ts",
     "test": "node --test \"src/**/*.test.ts\" \"test/**/*.test.ts\"",

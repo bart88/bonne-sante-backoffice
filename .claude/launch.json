@@ -4,7 +4,7 @@
     {
       "name": "backoffice",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["src/server.ts"],
+      "runtimeArgs": ["--watch", "src/server.ts", "--dev"],
       "port": 8787
     }
   ]
